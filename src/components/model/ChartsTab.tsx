@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 import type { DCFModel } from "@/types/model";
 import { projectThreeStatements, deriveDriversFromHistory } from "@/lib/projection";
 import { FinancialTerm } from "@/components/ui/FinancialTerm";
@@ -12,7 +13,7 @@ interface DataPoint {
 }
 
 interface LineChartProps {
-  title: JSX.Element | string;
+  title: ReactNode;
   titleId: string;
   subtitle: string;
   points: DataPoint[];
@@ -159,7 +160,7 @@ function LineChart({ title, titleId, subtitle, points, formatY, color, projected
 // ─── Bar Chart ────────────────────────────────────────────────────────────────
 
 interface BarChartProps {
-  title: JSX.Element | string;
+  title: ReactNode;
   subtitle: string;
   points: DataPoint[];
   formatY: (v: number) => string;

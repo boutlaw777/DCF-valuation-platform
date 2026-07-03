@@ -1,5 +1,5 @@
 "use client";
-import { useState, useMemo } from "react";
+import { useState, useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FinancialTerm } from "@/components/ui/FinancialTerm";
@@ -91,7 +91,7 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
     return <span className="text-blue-400 ml-1">{sortDir === "asc" ? "↑" : "↓"}</span>;
   }
 
-  const Th = ({ label, k, className = "" }: { label: JSX.Element | string; k: SortKey; className?: string }) => (
+  const Th = ({ label, k, className = "" }: { label: ReactNode; k: SortKey; className?: string }) => (
     <th
       className={`px-4 py-3 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wider cursor-pointer select-none whitespace-nowrap hover:text-gray-700 transition-colors ${className}`}
       onClick={() => toggleSort(k)}
