@@ -2,7 +2,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { FinancialTerm } from "@/components/ui/FinancialTerm";
 
 interface Props {
   id: string;
@@ -79,17 +78,13 @@ export function ModelCard({ id, ticker, companyName, activeScenario, updatedAt, 
             </p>
           </div>
           <div className="bg-gray-50 rounded px-2 py-1.5">
-            <p className="text-[10px] text-gray-400 uppercase tracking-wide">
-              <FinancialTerm term="Base IVPS" className="text-gray-400" />
-            </p>
+            <p className="text-[10px] text-gray-400 uppercase tracking-wide">Base IVPS</p>
             <p className="text-xs font-mono font-semibold text-[#1a3a5c]">
               {baseIVPS ? `$${baseIVPS.toFixed(2)}` : "—"}
             </p>
           </div>
           <div className="bg-gray-50 rounded px-2 py-1.5">
-            <p className="text-[10px] text-gray-400 uppercase tracking-wide">
-              <FinancialTerm term="Implied Upside" className="text-gray-400">Upside</FinancialTerm>
-            </p>
+            <p className="text-[10px] text-gray-400 uppercase tracking-wide">Upside</p>
             <p className={`text-xs font-mono font-semibold ${upside === null ? "text-gray-400" : upside >= 0 ? "text-green-700" : "text-red-700"}`}>
               {upside !== null ? `${upside >= 0 ? "+" : ""}${upside.toFixed(1)}%` : "—"}
             </p>
