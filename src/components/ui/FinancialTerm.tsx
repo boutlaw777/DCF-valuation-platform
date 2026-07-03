@@ -5,9 +5,6 @@ export const FINANCIAL_TERMS: Record<string, string> = {
   // General
   "Mkt Cap": "Market Capitalisation — Total market value of all outstanding shares",
   "IVPS": "Intrinsic Value Per Share — DCF-derived fair value per share",
-  "Base IVPS": "Base Case Intrinsic Value Per Share — Fair value under base assumptions",
-  "Bear IVPS": "Bear Case Intrinsic Value Per Share — Fair value under conservative assumptions",
-  "Bull IVPS": "Bull Case Intrinsic Value Per Share — Fair value under optimistic assumptions",
   "EV": "Enterprise Value — Market Cap + Net Debt + Minority Interest",
   "WACC": "Weighted Average Cost of Capital — Blended required return on equity and debt",
   "TGR": "Terminal Growth Rate — Assumed perpetual growth rate beyond projection period",
