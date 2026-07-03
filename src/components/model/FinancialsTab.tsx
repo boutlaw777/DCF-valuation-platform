@@ -2,6 +2,7 @@
 import type { DCFModel } from "@/types/model";
 import { projectThreeStatements, calcDCF, deriveDriversFromHistory } from "@/lib/projection";
 import { SectionExplain } from "./SectionExplain";
+import { FinancialTerm } from "@/components/ui/FinancialTerm";
 
 const n = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 0 });
 const pct = (v: number) => `${v.toFixed(1)}%`;
@@ -216,7 +217,7 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
               ))}
             </tr>
             <tr>
-              <td className="px-4 py-1 text-[11px] text-gray-400 pl-8 bg-gray-50">YoY Growth %</td>
+              <td className="px-4 py-1 text-[11px] text-gray-400 pl-8 bg-gray-50"><FinancialTerm term="YoY">YoY Growth %</FinancialTerm></td>
               {allCols.map((c, i) => {
                 const prev = allCols[i - 1];
                 const g = prev ? ((c.revenue - prev.revenue) / prev.revenue) * 100 : null;
@@ -252,7 +253,7 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
               ))}
             </tr>
             <tr className="bg-white border-t border-gray-200">
-              <td className="px-4 py-2.5 font-semibold text-gray-800">EBITDA</td>
+              <td className="px-4 py-2.5 font-semibold text-gray-800"><FinancialTerm term="EBITDA">EBITDA</FinancialTerm></td>
               {allCols.map((c) => {
                 const ebitda = (c as { ebitda?: number; depreciationAmortization?: number }).ebitda
                   ?? (c.ebit + ((c as { depreciationAmortization?: number }).depreciationAmortization ?? 0));
@@ -264,7 +265,7 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
               })}
             </tr>
             <tr className="bg-white">
-              <td className="px-4 py-1.5 text-xs text-gray-500 pl-8">EBITDA Margin %</td>
+              <td className="px-4 py-1.5 text-xs text-gray-500 pl-8"><FinancialTerm term="EBITDA">EBITDA Margin %</FinancialTerm></td>
               {allCols.map((c) => {
                 const ebitda = (c as { ebitda?: number; depreciationAmortization?: number }).ebitda
                   ?? (c.ebit + ((c as { depreciationAmortization?: number }).depreciationAmortization ?? 0));
@@ -276,7 +277,7 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
               })}
             </tr>
             <tr className="border-t-2 border-gray-200">
-              <td className="px-4 py-2.5 font-bold text-gray-900 bg-gray-100 border-l-4 border-gray-400">EBIT (Operating Income)</td>
+              <td className="px-4 py-2.5 font-bold text-gray-900 bg-gray-100 border-l-4 border-gray-400"><FinancialTerm term="EBIT">EBIT (Operating Income)</FinancialTerm></td>
               {allCols.map((c) => (
                 <td key={c.year} className={`px-4 py-2.5 text-right font-mono font-bold ${projBorder(c.year)} ${isProj(c) ? "text-blue-700 bg-blue-50" : "text-gray-800 bg-gray-100"}`}>
                   {n(c.ebit / 1e6)}
@@ -284,7 +285,7 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
               ))}
             </tr>
             <tr>
-              <td className="px-4 py-1 text-[11px] text-gray-400 pl-8 bg-gray-50">EBIT Margin %</td>
+              <td className="px-4 py-1 text-[11px] text-gray-400 pl-8 bg-gray-50"><FinancialTerm term="EBIT Margin">EBIT Margin %</FinancialTerm></td>
               {allCols.map((c) => (
                 <td key={c.year} className={`px-4 py-1 text-right text-[11px] font-mono ${projBorder(c.year)} ${isProj(c) ? "text-blue-400 bg-blue-50/30" : "text-gray-400 bg-gray-50"}`}>
                   {pct((c.ebit / c.revenue) * 100)}
@@ -305,7 +306,7 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
               })}
             </tr>
             <tr className="border-t-2 border-gray-700">
-              <td className="px-4 py-2.5 font-bold text-white bg-[#0f2744] border-l-4 border-blue-400">Net Income</td>
+              <td className="px-4 py-2.5 font-bold text-white bg-[#0f2744] border-l-4 border-blue-400"><FinancialTerm term="NI">Net Income</FinancialTerm></td>
               {allCols.map((c) => (
                 <td key={c.year} className={`px-4 py-2.5 text-right font-mono font-bold text-white ${projBorder(c.year)} ${isProj(c) ? "bg-[#1a3a5c]" : "bg-[#0f2744]"}`}>
                   {n(c.netIncome / 1e6)}
@@ -322,7 +323,7 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
             </tr>
             {sh > 0 && (
               <tr>
-                <td className="px-4 py-1 text-[11px] text-blue-300 pl-8 bg-[#1a3a5c]">EPS ($)</td>
+                <td className="px-4 py-1 text-[11px] text-blue-300 pl-8 bg-[#1a3a5c]"><FinancialTerm term="EPS">EPS ($)</FinancialTerm></td>
                 {allCols.map((c) => (
                   <td key={c.year} className={`px-4 py-1 text-right text-[11px] font-mono text-blue-300 ${projBorder(c.year)} bg-[#1a3a5c]`}>
                     ${(c.netIncome / 1e6 / sh).toFixed(2)}
@@ -454,7 +455,7 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
               ))}
             </tr>
             <tr className="bg-gray-50">
-              <td className="px-4 py-2 text-gray-600 pl-8">Depreciation & Amortization</td>
+              <td className="px-4 py-2 text-gray-600 pl-8"><FinancialTerm term="D&A">Depreciation & Amortization</FinancialTerm></td>
               {allCols.map((c) => {
                 const da = (c as { da?: number; depreciationAmortization?: number }).da ?? (c as { depreciationAmortization?: number }).depreciationAmortization ?? 0;
                 return <td key={c.year} className={`px-4 py-2 text-right font-mono ${isProj(c) ? "text-blue-600" : "text-gray-600"}`}>{n(da / 1e6)}</td>;
@@ -489,14 +490,14 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
               {allCols.map((c) => <td key={c.year} className="px-4 py-2"></td>)}
             </tr>
             <tr className="bg-white">
-              <td className="px-4 py-2 text-gray-600 pl-8">Capital Expenditures (CapEx)</td>
+              <td className="px-4 py-2 text-gray-600 pl-8"><FinancialTerm term="CapEx">Capital Expenditures (CapEx)</FinancialTerm></td>
               {allCols.map((c) => {
                 const capexVal = (c as { capex?: number }).capex ?? 0;
                 return <td key={c.year} className={`px-4 py-2 text-right font-mono ${isProj(c) ? "text-blue-500" : "text-red-600"}`}>({n(capexVal / 1e6)})</td>;
               })}
             </tr>
             <tr className="bg-gray-50">
-              <td className="px-4 py-1 text-[11px] text-gray-400 pl-8">CapEx % of Revenue</td>
+              <td className="px-4 py-1 text-[11px] text-gray-400 pl-8"><FinancialTerm term="CapEx %">CapEx % of Revenue</FinancialTerm></td>
               {allCols.map((c) => {
                 const capexVal = (c as { capex?: number }).capex ?? 0;
                 return <td key={c.year} className={`px-4 py-1 text-right text-[11px] font-mono text-gray-400 ${projBorder(c.year)}`}>{pct((capexVal / c.revenue) * 100)}</td>;
@@ -536,21 +537,21 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
 
             {/* FCF Summary */}
             <tr className="border-t-2 border-gray-700">
-              <td className="px-4 py-2.5 font-bold text-white bg-[#0f2744] border-l-4 border-green-400">Free Cash Flow (FCF)</td>
+              <td className="px-4 py-2.5 font-bold text-white bg-[#0f2744] border-l-4 border-green-400"><FinancialTerm term="FCF">Free Cash Flow (FCF)</FinancialTerm></td>
               {allCols.map((c) => {
                 const fcfVal = (c as { fcf?: number; freeCashFlow?: number }).fcf ?? (c as { freeCashFlow?: number }).freeCashFlow ?? 0;
                 return <td key={c.year} className={`px-4 py-2.5 text-right font-mono font-bold text-white ${projBorder(c.year)} ${isProj(c) ? "bg-[#1a3a5c]" : "bg-[#0f2744]"}`}>{n(fcfVal / 1e6)}</td>;
               })}
             </tr>
             <tr>
-              <td className="px-4 py-1 text-[11px] text-blue-300 pl-8 bg-[#1a3a5c]">FCF Margin %</td>
+              <td className="px-4 py-1 text-[11px] text-blue-300 pl-8 bg-[#1a3a5c]"><FinancialTerm term="FCF Margin">FCF Margin %</FinancialTerm></td>
               {allCols.map((c) => {
                 const fcfVal = (c as { fcf?: number; freeCashFlow?: number }).fcf ?? (c as { freeCashFlow?: number }).freeCashFlow ?? 0;
                 return <td key={c.year} className={`px-4 py-1 text-right text-[11px] font-mono text-blue-300 ${projBorder(c.year)} bg-[#1a3a5c]`}>{pct((fcfVal / c.revenue) * 100)}</td>;
               })}
             </tr>
             <tr>
-              <td className="px-4 py-1 text-[11px] text-green-300 pl-8 bg-[#1a3a5c]">FCF / Share ($)</td>
+              <td className="px-4 py-1 text-[11px] text-green-300 pl-8 bg-[#1a3a5c]"><FinancialTerm term="FCF">FCF / Share ($)</FinancialTerm></td>
               {allCols.map((c) => {
                 const fcfVal = (c as { fcf?: number; freeCashFlow?: number }).fcf ?? (c as { freeCashFlow?: number }).freeCashFlow ?? 0;
                 return <td key={c.year} className={`px-4 py-1 text-right text-[11px] font-mono text-green-300 ${projBorder(c.year)} bg-[#1a3a5c]`}>{sh > 0 ? `$${(fcfVal / 1e6 / sh).toFixed(2)}` : "—"}</td>;
@@ -591,14 +592,20 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
                 { label: "Accounts Payable", fn: (p: typeof projected[0]) => n((p.accountsPayable ?? 0) / 1e6), unit: "", bold: false },
                 { label: "Net Working Capital", fn: (p: typeof projected[0]) => n((p.nwc ?? 0) / 1e6), unit: "", bold: true },
                 { label: "Change in NWC (cash impact)", fn: (p: typeof projected[0]) => { const v = (p.nwcChange ?? 0) / 1e6; return (v > 0 ? `(${n(v)})` : n(Math.abs(v))); }, unit: "", bold: false },
-              ].map(({ label, fn, bold }, i) => (
+              ].map(({ label, fn, bold }, i) => {
+                const WC_TERM_MAP: Record<string, string> = { "AR Days": "AR Days", "AP Days": "AP Days", "Net Working Capital": "NWC", "Change in NWC (cash impact)": "NWC" };
+                const wcTerm = WC_TERM_MAP[label];
+                return (
                 <tr key={label} className={bold ? "bg-teal-50 border-t border-teal-200" : i % 2 === 0 ? "bg-white" : "bg-gray-50"}>
-                  <td className={`px-4 py-2 ${bold ? "font-bold text-gray-900" : "text-gray-600 pl-8"} text-sm`}>{label}</td>
+                  <td className={`px-4 py-2 ${bold ? "font-bold text-gray-900" : "text-gray-600 pl-8"} text-sm`}>
+                    {wcTerm ? <FinancialTerm term={wcTerm}>{label}</FinancialTerm> : label}
+                  </td>
                   {projected.map((p) => (
                     <td key={p.year} className={`px-4 py-2 text-right font-mono text-sm ${bold ? "font-bold text-teal-700" : "text-teal-600"}`}>{fn(p)}</td>
                   ))}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </TableShell>
         </div>
@@ -747,7 +754,7 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
                 <td className="px-4 py-1.5 text-right text-xs font-mono text-gray-400">—</td>
               </tr>
               <tr className="bg-white border-t border-gray-200">
-                <td className="px-4 py-2.5 font-semibold text-gray-800">EBIT ($M)</td>
+                <td className="px-4 py-2.5 font-semibold text-gray-800"><FinancialTerm term="EBIT">EBIT ($M)</FinancialTerm></td>
                 {projected.map((p) => (
                   <td key={p.year} className="px-4 py-2.5 text-right font-mono text-blue-700">{n(p.ebit / 1e6)}</td>
                 ))}
@@ -755,7 +762,7 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
                 <td className="px-4 py-2.5 text-right font-mono text-gray-400">—</td>
               </tr>
               <tr className="bg-gray-50 border-t border-gray-200">
-                <td className="px-4 py-2.5 font-semibold text-gray-800">Unlevered Free Cash Flow ($M)</td>
+                <td className="px-4 py-2.5 font-semibold text-gray-800"><FinancialTerm term="UFCF">Unlevered Free Cash Flow ($M)</FinancialTerm></td>
                 {fcfs.map((f, i) => (
                   <td key={i} className="px-4 py-2.5 text-right font-mono text-blue-700">{n(f)}</td>
                 ))}
@@ -763,7 +770,7 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
                 <td className="px-4 py-2.5 text-right font-mono text-gray-400">—</td>
               </tr>
               <tr className="bg-white">
-                <td className="px-4 py-2 text-gray-600 pl-8 text-xs">Discount Factor (WACC {pct(a.waccBase * 100)})</td>
+                <td className="px-4 py-2 text-gray-600 pl-8 text-xs"><FinancialTerm term="Discount Factor">Discount Factor</FinancialTerm> (<FinancialTerm term="WACC">WACC</FinancialTerm> {pct(a.waccBase * 100)})</td>
                 {pvFcfs.map((pv, i) => (
                   <td key={i} className="px-4 py-2 text-right font-mono text-xs text-gray-500">
                     {(1 / Math.pow(1 + a.waccBase, i + 0.5)).toFixed(3)}x
@@ -775,7 +782,7 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
                 <td className="px-4 py-2 text-right font-mono text-gray-400">—</td>
               </tr>
               <tr className="bg-[#1a3a5c] text-white border-t-2 border-[#0f2744]">
-                <td className="px-4 py-2.5 font-bold">PV of Cash Flows ($M)</td>
+                <td className="px-4 py-2.5 font-bold"><FinancialTerm term="PV of FCFs">PV of Cash Flows ($M)</FinancialTerm></td>
                 {pvFcfs.map((pv, i) => (
                   <td key={i} className="px-4 py-2.5 text-right font-mono font-bold">{n(pv)}</td>
                 ))}
@@ -783,25 +790,25 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
                 <td className="px-4 py-2.5 text-right font-mono font-bold text-green-300">{n(ev)}</td>
               </tr>
               <tr className="bg-gray-50 border-t border-gray-200">
-                <td className="px-4 py-2.5 text-gray-700 font-medium pl-8">Sum of PV FCFs</td>
+                <td className="px-4 py-2.5 text-gray-700 font-medium pl-8"><FinancialTerm term="PV of FCFs">Sum of PV FCFs</FinancialTerm></td>
                 <td colSpan={a.projectionYears} className="px-4 py-2.5 text-right font-mono text-gray-800 font-semibold">{n(sumPVFcf)}</td>
                 <td className="px-4 py-2.5 text-right font-mono text-gray-400">{pct((sumPVFcf / ev) * 100)}</td>
                 <td className="px-4 py-2.5 text-right font-mono text-gray-400"></td>
               </tr>
               <tr className="bg-gray-50">
-                <td className="px-4 py-2.5 text-gray-700 font-medium pl-8">PV of Terminal Value (TGR {pct(a.terminalGrowthRate * 100)})</td>
+                <td className="px-4 py-2.5 text-gray-700 font-medium pl-8"><FinancialTerm term="PV of TV">PV of Terminal Value</FinancialTerm> (<FinancialTerm term="TGR">TGR</FinancialTerm> {pct(a.terminalGrowthRate * 100)})</td>
                 <td colSpan={a.projectionYears} className="px-4 py-2.5 text-right font-mono text-yellow-700 font-semibold">{n(pvTV)}</td>
                 <td className="px-4 py-2.5 text-right font-mono text-yellow-600">{pct((pvTV / ev) * 100)}</td>
                 <td className="px-4 py-2.5 text-right font-mono text-gray-400"></td>
               </tr>
               <tr className="bg-[#0f2744] text-white border-t-2">
-                <td className="px-4 py-2.5 font-bold">= Enterprise Value ($M)</td>
+                <td className="px-4 py-2.5 font-bold">= <FinancialTerm term="EV">Enterprise Value ($M)</FinancialTerm></td>
                 <td colSpan={a.projectionYears + 1} className="px-4 py-2.5"></td>
                 <td className="px-4 py-2.5 text-right font-mono font-bold text-green-300">{n(ev)}</td>
               </tr>
               {a.netDebt !== 0 && (
                 <tr className="bg-white">
-                  <td className="px-4 py-2 text-gray-600 pl-8">{a.netDebt < 0 ? "+ Net Cash" : "− Net Debt"} ($M)</td>
+                  <td className="px-4 py-2 text-gray-600 pl-8">{a.netDebt < 0 ? "+ Net Cash" : <><FinancialTerm term="Net Debt">− Net Debt</FinancialTerm></>} ($M)</td>
                   <td colSpan={a.projectionYears + 1} className="px-4 py-2"></td>
                   <td className={`px-4 py-2 text-right font-mono font-semibold ${a.netDebt < 0 ? "text-green-700" : "text-red-700"}`}>
                     {a.netDebt < 0 ? "+" : "-"}{n(Math.abs(a.netDebt))}
@@ -809,7 +816,7 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
                 </tr>
               )}
               <tr className="bg-gray-900 text-white border-t-2 border-gray-700">
-                <td className="px-4 py-2.5 font-bold">= Equity Value / Share (IVPS)</td>
+                <td className="px-4 py-2.5 font-bold">= Equity Value / Share (<FinancialTerm term="IVPS">IVPS</FinancialTerm>)</td>
                 <td colSpan={a.projectionYears + 1} className="px-4 py-2.5"></td>
                 <td className="px-4 py-2.5 text-right font-mono font-bold text-green-400">${baseIVPS.toFixed(2)}</td>
               </tr>
@@ -865,16 +872,22 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
                 { label: "Gross Profit / Share", fn: (c: typeof allCols[0]) => c.grossProfit / 1e6 / sh, bold: false },
                 { label: "EBIT / Share", fn: (c: typeof allCols[0]) => c.ebit / 1e6 / sh, bold: false },
                 { label: "EPS (Diluted)", fn: (c: typeof allCols[0]) => c.netIncome / 1e6 / sh, bold: true },
-              ].map(({ label, fn, bold }, i) => (
+              ].map(({ label, fn, bold }, i) => {
+                const PS_TERM_MAP: Record<string, string> = { "EBIT / Share": "EBIT", "EPS (Diluted)": "EPS" };
+                const psTerm = PS_TERM_MAP[label];
+                return (
                 <tr key={label} className={bold ? "bg-indigo-50 border-t border-indigo-100" : i % 2 === 0 ? "bg-white" : "bg-gray-50"}>
-                  <td className={`px-4 py-2.5 ${bold ? "font-bold text-gray-900" : "text-gray-600 pl-8"}`}>{label}</td>
+                  <td className={`px-4 py-2.5 ${bold ? "font-bold text-gray-900" : "text-gray-600 pl-8"}`}>
+                    {psTerm ? <FinancialTerm term={psTerm}>{label}</FinancialTerm> : label}
+                  </td>
                   {allCols.map((c) => {
                     const val = fn(c);
                     return <td key={c.year} className={`px-4 py-2.5 text-right font-mono ${bold ? "font-bold" : ""} ${isProj(c) ? "text-blue-700" : "text-gray-800"}`}>{val !== 0 ? `$${val.toFixed(2)}` : "—"}</td>;
                   })}
                   <td className="px-4 py-2.5 bg-green-50 border-l-2 border-green-200"></td>
                 </tr>
-              ))}
+                );
+              })}
 
               {/* Cash Flow */}
               <tr className="bg-indigo-900 text-white">
@@ -884,9 +897,14 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
                 { label: "Operating Cash Flow / Share", fn: (c: typeof allCols[0]) => ((c as { operatingCashFlow?: number }).operatingCashFlow ?? 0) / 1e6 / sh, bold: false },
                 { label: "FCF / Share", fn: (c: typeof allCols[0]) => ((c as { fcf?: number; freeCashFlow?: number }).fcf ?? (c as { freeCashFlow?: number }).freeCashFlow ?? 0) / 1e6 / sh, bold: true },
                 { label: "CapEx / Share", fn: (c: typeof allCols[0]) => ((c as { capex?: number }).capex ?? 0) / 1e6 / sh, bold: false },
-              ].map(({ label, fn, bold }, i) => (
+              ].map(({ label, fn, bold }, i) => {
+                const CF_TERM_MAP: Record<string, string> = { "FCF / Share": "FCF", "CapEx / Share": "CapEx" };
+                const cfTerm = CF_TERM_MAP[label];
+                return (
                 <tr key={label} className={bold ? "bg-indigo-50 border-t border-indigo-100" : i % 2 === 0 ? "bg-white" : "bg-gray-50"}>
-                  <td className={`px-4 py-2.5 ${bold ? "font-bold text-gray-900" : "text-gray-600 pl-8"}`}>{label}</td>
+                  <td className={`px-4 py-2.5 ${bold ? "font-bold text-gray-900" : "text-gray-600 pl-8"}`}>
+                    {cfTerm ? <FinancialTerm term={cfTerm}>{label}</FinancialTerm> : label}
+                  </td>
                   {allCols.map((c) => {
                     const val = fn(c);
                     return <td key={c.year} className={`px-4 py-2.5 text-right font-mono ${bold ? "font-bold" : ""} ${isProj(c) ? "text-blue-700" : "text-gray-800"}`}>{val !== 0 ? `$${val.toFixed(2)}` : "—"}</td>;
@@ -897,7 +915,8 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
                     <td className="px-4 py-2.5 bg-green-50 border-l-2 border-green-200"></td>
                   )}
                 </tr>
-              ))}
+                );
+              })}
 
               {/* Balance Sheet */}
               <tr className="bg-indigo-900 text-white">
@@ -929,9 +948,14 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
                     { label: "P / FCF (Price / FCF per Share)", fn: (c: typeof allCols[0]) => { const fcfps = ((c as { fcf?: number; freeCashFlow?: number }).fcf ?? (c as { freeCashFlow?: number }).freeCashFlow ?? 0) / 1e6 / sh; return fcfps > 0 ? currentPrice / fcfps : 0; }, suffix: "x" },
                     { label: "P / BV (Price / Book Value)", fn: (c: typeof allCols[0]) => { const bvps = ((c as { equity?: number }).equity ?? 0) / 1e6 / sh; return bvps > 0 ? currentPrice / bvps : 0; }, suffix: "x" },
                     { label: "P / Sales (Price / Revenue per Share)", fn: (c: typeof allCols[0]) => { const rps = c.revenue / 1e6 / sh; return rps > 0 ? currentPrice / rps : 0; }, suffix: "x" },
-                  ].map(({ label, fn, suffix }, i) => (
+                  ].map(({ label, fn, suffix }, i) => {
+                    const MULT_TERM_MAP: Record<string, string> = { "P / E (Price / EPS)": "P/E", "P / FCF (Price / FCF per Share)": "P/FCF" };
+                    const multTerm = MULT_TERM_MAP[label];
+                    return (
                     <tr key={label} className={i % 2 === 0 ? "bg-white" : "bg-gray-50"}>
-                      <td className="px-4 py-2.5 text-gray-600 pl-8 text-sm">{label}</td>
+                      <td className="px-4 py-2.5 text-gray-600 pl-8 text-sm">
+                        {multTerm ? <FinancialTerm term={multTerm}>{label}</FinancialTerm> : label}
+                      </td>
                       {allCols.map((c) => {
                         const val = fn(c);
                         return <td key={c.year} className={`px-4 py-2.5 text-right font-mono text-sm ${isProj(c) ? "text-blue-600" : "text-gray-700"}`}>{val > 0 && val < 500 ? `${val.toFixed(1)}${suffix}` : "—"}</td>;
@@ -940,13 +964,14 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
                         {(() => { const ivpsMultiple = fn({ ...allCols[allCols.length - 1], netIncome: baseIVPS * sh * 1e6 }); return "—"; })()}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </>
               )}
 
               {/* IVPS vs Price */}
               <tr className="bg-[#0f2744] text-white border-t-2 border-gray-700">
-                <td className="px-4 py-2.5 font-bold">DCF Intrinsic Value / Share (IVPS)</td>
+                <td className="px-4 py-2.5 font-bold">DCF <FinancialTerm term="Intrinsic Value">Intrinsic Value</FinancialTerm> / Share (<FinancialTerm term="IVPS">IVPS</FinancialTerm>)</td>
                 {allCols.map((c) => (
                   <td key={c.year} className="px-4 py-2.5 text-right font-mono text-gray-400">—</td>
                 ))}
@@ -965,7 +990,7 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
               )}
               {upside !== null && (
                 <tr className="bg-gray-700 text-gray-200">
-                  <td className="px-4 py-2.5 font-bold pl-8">Implied Upside / (Downside)</td>
+                  <td className="px-4 py-2.5 font-bold pl-8"><FinancialTerm term="Implied Upside">Implied Upside / (Downside)</FinancialTerm></td>
                   {allCols.map((c) => (
                     <td key={c.year} className="px-4 py-2.5 text-right font-mono text-gray-500">—</td>
                   ))}

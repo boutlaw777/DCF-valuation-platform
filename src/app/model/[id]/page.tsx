@@ -17,6 +17,7 @@ import { AnalystCopilot } from "@/components/model/AnalystCopilot";
 import { DCFExecutiveSummary } from "@/components/model/DCFExecutiveSummary";
 import { ChartsTab } from "@/components/model/ChartsTab";
 import { VersionHistory } from "@/components/model/VersionHistory";
+import { FinancialTerm } from "@/components/ui/FinancialTerm";
 
 export default function ModelPage() {
   const { id } = useParams<{ id: string }>();
@@ -192,13 +193,17 @@ export default function ModelPage() {
           )}
           {marketCap && (
             <div className="border-l border-blue-700 pl-6">
-              <p className="text-[10px] text-blue-300 uppercase tracking-widest font-semibold">Mkt Cap</p>
+              <p className="text-[10px] text-blue-300 uppercase tracking-widest font-semibold">
+                <FinancialTerm term="Mkt Cap" className="text-blue-300" />
+              </p>
               <p className="text-sm font-mono font-bold">${marketCap.toFixed(1)}B</p>
             </div>
           )}
           {baseIVPS && (
             <div className="border-l border-blue-700 pl-6">
-              <p className="text-[10px] text-blue-300 uppercase tracking-widest font-semibold">Base IVPS</p>
+              <p className="text-[10px] text-blue-300 uppercase tracking-widest font-semibold">
+                <FinancialTerm term="Base IVPS" className="text-blue-300" />
+              </p>
               <p className="text-sm font-mono font-bold">${baseIVPS.toFixed(2)}</p>
             </div>
           )}

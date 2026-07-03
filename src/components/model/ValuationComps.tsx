@@ -3,6 +3,7 @@ import { useMemo, useEffect, useState } from "react";
 import type { DCFModel } from "@/types/model";
 import type { PeerMetrics } from "@/app/api/peers/route";
 import { ScenarioDiff } from "./ScenarioDiff";
+import { FinancialTerm } from "@/components/ui/FinancialTerm";
 
 function calcIVPS(model: DCFModel, scenario: "bear" | "base" | "bull"): number {
   const a = model.assumptions;
@@ -294,7 +295,7 @@ export function ValuationComps({ model }: { model: DCFModel }) {
             </thead>
             <tbody>
               <tr className="bg-white border-b border-gray-100">
-                <td className="px-4 py-2.5 font-medium text-gray-700">Intrinsic Value / Share ($)</td>
+                <td className="px-4 py-2.5 font-medium text-gray-700"><FinancialTerm term="IVPS">Intrinsic Value / Share ($)</FinancialTerm></td>
                 <td className="px-4 py-2.5 text-right font-mono font-bold text-red-700">${fmt(bearIVPS)}</td>
                 <td className="px-4 py-2.5 text-right font-mono font-bold text-blue-700 bg-blue-50">${fmt(baseIVPS)}</td>
                 <td className="px-4 py-2.5 text-right font-mono font-bold text-green-700">${fmt(bullIVPS)}</td>
@@ -400,13 +401,13 @@ export function ValuationComps({ model }: { model: DCFModel }) {
               <thead>
                 <tr className="bg-gray-900 text-white text-xs">
                   <th className="text-left px-3 py-3 font-semibold">Company</th>
-                  <th className="px-3 py-3 text-right font-semibold">Mkt Cap ($B)</th>
+                  <th className="px-3 py-3 text-right font-semibold"><FinancialTerm term="Mkt Cap" className="text-white">Mkt Cap ($B)</FinancialTerm></th>
                   <SortTh label="EV/Rev" k="evToRevenueTTM" />
                   <SortTh label="EV/EBITDA" k="evToEbitdaTTM" />
                   <SortTh label="P/E" k="peRatioTTM" />
                   <SortTh label="P/FCF" k="pfcfRatioTTM" />
                   <SortTh label="P/B" k="priceToBookRatioTTM" />
-                  <th className="px-3 py-3 text-center font-semibold">Rank (EV/EBITDA)</th>
+                  <th className="px-3 py-3 text-center font-semibold"><FinancialTerm term="EV/EBITDA" className="text-white">Rank (EV/EBITDA)</FinancialTerm></th>
                 </tr>
               </thead>
               <tbody>

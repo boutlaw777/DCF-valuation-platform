@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { DCFModel } from "@/types/model";
+import { FinancialTerm } from "@/components/ui/FinancialTerm";
 
 interface ScenarioDiffResult {
   bear: { headline: string; drivers: string[] };
@@ -109,27 +110,29 @@ export function ScenarioDiff({ model, bearIVPS, baseIVPS, bullIVPS }: Props) {
           <thead>
             <tr className="bg-gray-900 text-white">
               <th className="text-left px-4 py-2.5 font-semibold">Assumption</th>
-              <th className="px-4 py-2.5 text-right font-semibold text-red-300">Bear</th>
-              <th className="px-4 py-2.5 text-right font-semibold text-blue-300">Base</th>
-              <th className="px-4 py-2.5 text-right font-semibold text-green-300">Bull</th>
+              <th className="px-4 py-2.5 text-right font-semibold text-red-300"><FinancialTerm term="Bear">Bear</FinancialTerm></th>
+              <th className="px-4 py-2.5 text-right font-semibold text-blue-300"><FinancialTerm term="Base">Base</FinancialTerm></th>
+              <th className="px-4 py-2.5 text-right font-semibold text-green-300"><FinancialTerm term="Bull">Bull</FinancialTerm></th>
               <th className="px-4 py-2.5 text-right font-semibold text-yellow-300">Δ Range</th>
             </tr>
           </thead>
           <tbody>
             {[
-              { label: "Rev Growth Yr 1", bear: a.revenueGrowthBear[0], base: a.revenueGrowthBase[0], bull: a.revenueGrowthBull[0], pct: true },
-              { label: "EBIT Margin", bear: a.ebitMarginBear, base: a.ebitMarginBase, bull: a.ebitMarginBull, pct: true },
-              { label: "WACC", bear: a.waccBear, base: a.waccBase, bull: a.waccBull, pct: true },
-              { label: "Terminal Growth", bear: a.terminalGrowthRate, base: a.terminalGrowthRate, bull: a.terminalGrowthRate, pct: true },
-              { label: "Intrinsic Value / Share", bear: bearIVPS, base: baseIVPS, bull: bullIVPS, pct: false },
-            ].map(({ label, bear, base, bull, pct }, i) => {
+              { label: "Rev Growth Yr 1", termKey: "Revenue CAGR", bear: a.revenueGrowthBear[0], base: a.revenueGrowthBase[0], bull: a.revenueGrowthBull[0], pct: true },
+              { label: "EBIT Margin", termKey: "EBIT Margin", bear: a.ebitMarginBear, base: a.ebitMarginBase, bull: a.ebitMarginBull, pct: true },
+              { label: "WACC", termKey: "WACC", bear: a.waccBear, base: a.waccBase, bull: a.waccBull, pct: true },
+              { label: "Terminal Growth", termKey: "Terminal Growth", bear: a.terminalGrowthRate, base: a.terminalGrowthRate, bull: a.terminalGrowthRate, pct: true },
+              { label: "Intrinsic Value / Share", termKey: "Intrinsic Value", bear: bearIVPS, base: baseIVPS, bull: bullIVPS, pct: false },
+            ].map(({ label, termKey, bear, base, bull, pct }, i) => {
               const fmt = (v: number) => pct ? `${(v * 100).toFixed(1)}%` : `$${v.toFixed(2)}`;
               const range = pct
                 ? `${((bull - bear) * 100).toFixed(1)}pp`
                 : `$${(bull - bear).toFixed(2)}`;
               return (
                 <tr key={label} className={i % 2 === 0 ? "bg-white" : "bg-gray-50"}>
-                  <td className="px-4 py-2 font-medium text-gray-700 text-xs">{label}</td>
+                  <td className="px-4 py-2 font-medium text-gray-700 text-xs">
+                    <FinancialTerm term={termKey}>{label}</FinancialTerm>
+                  </td>
                   <td className="px-4 py-2 text-right font-mono text-red-700 text-xs">{fmt(bear as number)}</td>
                   <td className="px-4 py-2 text-right font-mono text-blue-700 text-xs font-semibold bg-blue-50">{fmt(base as number)}</td>
                   <td className="px-4 py-2 text-right font-mono text-green-700 text-xs">{fmt(bull as number)}</td>
@@ -139,7 +142,7 @@ export function ScenarioDiff({ model, bearIVPS, baseIVPS, bullIVPS }: Props) {
             })}
             {currentPrice > 0 && (
               <tr className="bg-gray-900">
-                <td className="px-4 py-2 font-semibold text-gray-300 text-xs">Upside / (Downside)</td>
+                <td className="px-4 py-2 font-semibold text-gray-300 text-xs"><FinancialTerm term="Implied Upside">Upside / (Downside)</FinancialTerm></td>
                 <td className={`px-4 py-2 text-right font-mono text-xs ${bearIVPS >= currentPrice ? "text-green-400" : "text-red-400"}`}>
                   {((bearIVPS - currentPrice) / currentPrice * 100).toFixed(1)}%
                 </td>

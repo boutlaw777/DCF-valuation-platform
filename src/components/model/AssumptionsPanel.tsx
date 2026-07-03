@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { fmtPct, fmt } from "@/lib/utils";
 import type { DCFAssumptions, AssumptionSource, FinancialPeriod } from "@/types/model";
 import { ExplainButton } from "./ExplainButton";
+import { FinancialTerm } from "@/components/ui/FinancialTerm";
 
 interface Props {
   ticker: string;
@@ -165,15 +166,15 @@ export function AssumptionsPanel({
             </thead>
             <tbody>
               {[
-                { label: "EBIT Margin", bearKey: "ebitMarginBear" as const, baseKey: "ebitMarginBase" as const, bullKey: "ebitMarginBull" as const, pct: true,
+                { label: "EBIT Margin", termKey: "EBIT Margin", bearKey: "ebitMarginBear" as const, baseKey: "ebitMarginBase" as const, bullKey: "ebitMarginBull" as const, pct: true,
                   explainValue: `${(local.ebitMarginBase * 100).toFixed(1)}%`, explainBear: `${(local.ebitMarginBear * 100).toFixed(1)}%`, explainBull: `${(local.ebitMarginBull * 100).toFixed(1)}%` },
-                { label: "WACC", bearKey: "waccBear" as const, baseKey: "waccBase" as const, bullKey: "waccBull" as const, pct: true,
+                { label: "WACC", termKey: "WACC", bearKey: "waccBear" as const, baseKey: "waccBase" as const, bullKey: "waccBull" as const, pct: true,
                   explainValue: `${(local.waccBase * 100).toFixed(1)}%`, explainBear: `${(local.waccBear * 100).toFixed(1)}%`, explainBull: `${(local.waccBull * 100).toFixed(1)}%` },
-              ].map(({ label, bearKey, baseKey, bullKey, pct, explainValue, explainBear, explainBull }, i) => (
+              ].map(({ label, termKey, bearKey, baseKey, bullKey, pct, explainValue, explainBear, explainBull }, i) => (
                 <tr key={label} className={i % 2 === 0 ? "bg-white" : "bg-gray-50"}>
                   <td className="px-4 py-2.5 font-medium text-gray-700">
                     <div className="flex items-center gap-2">
-                      {label}
+                      <FinancialTerm term={termKey}>{label}</FinancialTerm>
                       <ExplainButton ticker={ticker} companyName={companyName} sector={sector}
                         assumptionKey={label} value={explainValue} bearValue={explainBear} bullValue={explainBull} label={label} />
                     </div>
@@ -201,18 +202,20 @@ export function AssumptionsPanel({
         {/* Single value assumptions */}
         <div className="mt-4 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
           {[
-            { key: "taxRate" as const, label: "Tax Rate", pct: true },
-            { key: "terminalGrowthRate" as const, label: "Terminal Growth Rate", pct: true },
-            { key: "depreciationPct" as const, label: "D&A % Revenue", pct: true },
-            { key: "capexPct" as const, label: "CapEx % Revenue", pct: true },
-            { key: "sharesOutstanding" as const, label: "Shares Out (M)", pct: false },
-            { key: "netDebt" as const, label: "Net Debt ($M)", pct: false },
-          ].map(({ key, label, pct }) => {
+            { key: "taxRate" as const, label: "Tax Rate", termKey: "", pct: true },
+            { key: "terminalGrowthRate" as const, label: "Terminal Growth Rate", termKey: "Terminal Growth", pct: true },
+            { key: "depreciationPct" as const, label: "D&A % Revenue", termKey: "D&A", pct: true },
+            { key: "capexPct" as const, label: "CapEx % Revenue", termKey: "CapEx %", pct: true },
+            { key: "sharesOutstanding" as const, label: "Shares Out (M)", termKey: "", pct: false },
+            { key: "netDebt" as const, label: "Net Debt ($M)", termKey: "Net Debt", pct: false },
+          ].map(({ key, label, termKey, pct }) => {
             const val = local[key] as number;
             return (
               <div key={key} className="bg-white border border-gray-200 rounded-lg p-3">
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs text-gray-500 uppercase tracking-wide">{label}</label>
+                  <label className="text-xs text-gray-500 uppercase tracking-wide">
+                    {termKey ? <FinancialTerm term={termKey}>{label}</FinancialTerm> : label}
+                  </label>
                   {pct && (
                     <ExplainButton ticker={ticker} companyName={companyName} sector={sector}
                       assumptionKey={label} value={`${(val * 100).toFixed(1)}%`} label={label} />
@@ -243,15 +246,17 @@ export function AssumptionsPanel({
         </div>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
           {[
-            { key: "arDays" as const, label: "AR Days", unit: "days", tip: "Accounts Receivable / Revenue × 365" },
-            { key: "apDays" as const, label: "AP Days", unit: "days", tip: "Accounts Payable / COGS × 365" },
-            { key: "inventoryDays" as const, label: "Inventory Days", unit: "days", tip: "Inventory / COGS × 365" },
-          ].map(({ key, label, unit, tip }) => {
+            { key: "arDays" as const, label: "AR Days", termKey: "AR Days", unit: "days", tip: "Accounts Receivable / Revenue × 365" },
+            { key: "apDays" as const, label: "AP Days", termKey: "AP Days", unit: "days", tip: "Accounts Payable / COGS × 365" },
+            { key: "inventoryDays" as const, label: "Inventory Days", termKey: "", unit: "days", tip: "Inventory / COGS × 365" },
+          ].map(({ key, label, termKey, unit, tip }) => {
             const val = local[key] as number;
             return (
               <div key={key} className="bg-white border border-gray-200 rounded-lg p-3">
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs text-gray-500 uppercase tracking-wide">{label}</label>
+                  <label className="text-xs text-gray-500 uppercase tracking-wide">
+                    {termKey ? <FinancialTerm term={termKey}>{label}</FinancialTerm> : label}
+                  </label>
                   <ExplainButton ticker={ticker} companyName={companyName} sector={sector}
                     assumptionKey={label} value={`${val} ${unit}`} label={label} />
                 </div>

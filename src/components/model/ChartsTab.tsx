@@ -1,6 +1,7 @@
 "use client";
 import type { DCFModel } from "@/types/model";
 import { projectThreeStatements, deriveDriversFromHistory } from "@/lib/projection";
+import { FinancialTerm } from "@/components/ui/FinancialTerm";
 
 // ─── SVG Line Chart ───────────────────────────────────────────────────────────
 
@@ -11,7 +12,8 @@ interface DataPoint {
 }
 
 interface LineChartProps {
-  title: string;
+  title: JSX.Element | string;
+  titleId: string;
   subtitle: string;
   points: DataPoint[];
   formatY: (v: number) => string;
@@ -20,7 +22,7 @@ interface LineChartProps {
   areaColor: string;
 }
 
-function LineChart({ title, subtitle, points, formatY, color, projectedColor, areaColor }: LineChartProps) {
+function LineChart({ title, titleId, subtitle, points, formatY, color, projectedColor, areaColor }: LineChartProps) {
   const W = 560;
   const H = 220;
   const PAD = { top: 28, right: 20, bottom: 40, left: 60 };
@@ -67,7 +69,7 @@ function LineChart({ title, subtitle, points, formatY, color, projectedColor, ar
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ maxHeight: 220 }}>
         <defs>
-          <linearGradient id={`area-${title.replace(/\s/g, "")}`} x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={`area-${titleId.replace(/\s/g, "")}`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={areaColor} stopOpacity="0.25" />
             <stop offset="100%" stopColor={areaColor} stopOpacity="0.02" />
           </linearGradient>
@@ -98,7 +100,7 @@ function LineChart({ title, subtitle, points, formatY, color, projectedColor, ar
 
         {/* Area fill */}
         {areaPath && (
-          <path d={areaPath} fill={`url(#area-${title.replace(/\s/g, "")})`} />
+          <path d={areaPath} fill={`url(#area-${titleId.replace(/\s/g, "")})`} />
         )}
 
         {/* Historical line */}
@@ -157,7 +159,7 @@ function LineChart({ title, subtitle, points, formatY, color, projectedColor, ar
 // ─── Bar Chart ────────────────────────────────────────────────────────────────
 
 interface BarChartProps {
-  title: string;
+  title: JSX.Element | string;
   subtitle: string;
   points: DataPoint[];
   formatY: (v: number) => string;
@@ -376,6 +378,7 @@ export function ChartsTab({ model }: Props) {
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
         <LineChart
           title="Revenue"
+          titleId="Revenue"
           subtitle="$ Billions — historical actuals vs. projected"
           points={revenuePoints}
           formatY={bil}
@@ -384,7 +387,7 @@ export function ChartsTab({ model }: Props) {
           areaColor={AREA_NAVY}
         />
         <BarChart
-          title="EBITDA Margin"
+          title={<><FinancialTerm term="EBITDA">EBITDA Margin</FinancialTerm></>}
           subtitle="% of Revenue — EBIT + D&A / Revenue"
           points={ebitdaMarginPoints}
           formatY={pct}
@@ -392,7 +395,8 @@ export function ChartsTab({ model }: Props) {
           projectedColor={PROJ_BLUE}
         />
         <LineChart
-          title="Free Cash Flow"
+          title={<><FinancialTerm term="FCF">Free Cash Flow</FinancialTerm></>}
+          titleId="FreeCashFlow"
           subtitle="$ Billions — Levered FCF (after interest & debt service)"
           points={fcfPoints}
           formatY={bil}
@@ -401,7 +405,8 @@ export function ChartsTab({ model }: Props) {
           areaColor="#065f46"
         />
         <LineChart
-          title="ROIC"
+          title={<><FinancialTerm term="ROIC">ROIC</FinancialTerm></>}
+          titleId="ROIC"
           subtitle="% — NOPAT / Invested Capital (Equity + Debt − Cash)"
           points={roicPoints}
           formatY={pct}
@@ -410,7 +415,7 @@ export function ChartsTab({ model }: Props) {
           areaColor="#7c3aed"
         />
         <BarChart
-          title="EBIT Margin"
+          title={<><FinancialTerm term="EBIT Margin">EBIT Margin</FinancialTerm></>}
           subtitle="% of Revenue — Operating income margin"
           points={ebitMarginPoints}
           formatY={pct}
@@ -418,7 +423,8 @@ export function ChartsTab({ model }: Props) {
           projectedColor={PROJ_BLUE}
         />
         <LineChart
-          title="Earnings Per Share (EPS)"
+          title={<><FinancialTerm term="EPS">Earnings Per Share (EPS)</FinancialTerm></>}
+          titleId="EPS"
           subtitle="$ per diluted share"
           points={epsPoints}
           formatY={dol}

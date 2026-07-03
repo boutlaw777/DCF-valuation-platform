@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { fmt } from "@/lib/utils";
 import type { DCFModel } from "@/types/model";
+import { FinancialTerm } from "@/components/ui/FinancialTerm";
 
 interface Props {
   model: DCFModel;
@@ -110,7 +111,9 @@ export function DCFExecutiveSummary({ model, baseIVPS, bearIVPS, bullIVPS }: Pro
             { label: "Rev. Growth (Avg)", value: `${fmt(baseRevGrowth * 100, 1)}%`, color: "text-gray-700" },
           ].map(({ label, value, color }) => (
             <div key={label} className="text-center">
-              <p className="text-[10px] text-gray-400 uppercase tracking-wide">{label}</p>
+              <p className="text-[10px] text-gray-400 uppercase tracking-wide">
+                <FinancialTerm term={label} className="text-gray-400" />
+              </p>
               <p className={`text-sm font-bold font-mono ${color}`}>{value}</p>
             </div>
           ))}

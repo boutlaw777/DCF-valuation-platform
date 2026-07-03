@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
 import type { DCFModel } from "@/types/model";
+import { FinancialTerm } from "@/components/ui/FinancialTerm";
 
 interface VersionMeta {
   id: string;
@@ -208,17 +209,17 @@ export function VersionHistory({ model, onRestore, currentBaseIVPS, currentBearI
                     <div className="flex items-center gap-4 mt-1">
                       {v.bearIVPS && (
                         <span className="text-[10px] text-red-600 font-mono">
-                          Bear <strong>${v.bearIVPS.toFixed(2)}</strong>
+                          <FinancialTerm term="Bear">Bear</FinancialTerm> <strong>${v.bearIVPS.toFixed(2)}</strong>
                         </span>
                       )}
                       {v.baseIVPS && (
                         <span className="text-[10px] text-[#0f2744] font-mono">
-                          Base <strong>${v.baseIVPS.toFixed(2)}</strong>
+                          <FinancialTerm term="Base">Base</FinancialTerm> <strong>${v.baseIVPS.toFixed(2)}</strong>
                         </span>
                       )}
                       {v.bullIVPS && (
                         <span className="text-[10px] text-green-600 font-mono">
-                          Bull <strong>${v.bullIVPS.toFixed(2)}</strong>
+                          <FinancialTerm term="Bull">Bull</FinancialTerm> <strong>${v.bullIVPS.toFixed(2)}</strong>
                         </span>
                       )}
                       {currentBaseIVPS && v.baseIVPS && (

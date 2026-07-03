@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { DCFModel } from "@/types/model";
+import { FinancialTerm } from "@/components/ui/FinancialTerm";
 
 interface TraceNode {
   label: string;
@@ -338,13 +339,13 @@ export function FormulaTrace({ model }: { model: DCFModel }) {
       {/* IVPS badge */}
       <div className="bg-[#0f2744] rounded-xl px-6 py-4 flex items-center justify-between">
         <div>
-          <p className="text-[10px] text-blue-300 uppercase tracking-widest font-semibold">{scenario} Case — Intrinsic Value Per Share</p>
+          <p className="text-[10px] text-blue-300 uppercase tracking-widest font-semibold">{scenario} Case — <FinancialTerm term="Intrinsic Value">Intrinsic Value</FinancialTerm> Per Share</p>
           <p className="text-3xl font-bold text-white font-mono mt-0.5">{fmt(ivps)}</p>
         </div>
         <div className="text-right text-xs text-blue-300 space-y-1">
-          <p>EV: <strong className="text-white">{fmtM(ev)}</strong></p>
-          <p>PV FCFs: <strong className="text-white">{fmtM(totalPvFcf)}</strong> ({((totalPvFcf / ev) * 100).toFixed(0)}%)</p>
-          <p>PV TV: <strong className="text-white">{fmtM(pvTV)}</strong> ({tvPct}%)</p>
+          <p><FinancialTerm term="EV">EV</FinancialTerm>: <strong className="text-white">{fmtM(ev)}</strong></p>
+          <p><FinancialTerm term="PV of FCFs">PV FCFs</FinancialTerm>: <strong className="text-white">{fmtM(totalPvFcf)}</strong> ({((totalPvFcf / ev) * 100).toFixed(0)}%)</p>
+          <p><FinancialTerm term="PV of TV">PV TV</FinancialTerm>: <strong className="text-white">{fmtM(pvTV)}</strong> ({tvPct}%)</p>
         </div>
       </div>
 
@@ -375,9 +376,19 @@ export function FormulaTrace({ model }: { model: DCFModel }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {auditRows.map((row, i) => (
+                {auditRows.map((row, i) => {
+                  const AUDIT_TERM_MAP: Record<string, string> = {
+                    "EBIT Margin": "EBIT Margin",
+                    "WACC": "WACC",
+                    "Terminal Growth Rate": "TGR",
+                    "CapEx % Revenue": "CapEx %",
+                  };
+                  const auditTerm = AUDIT_TERM_MAP[row.assumption];
+                  return (
                   <tr key={i} className={row.risk === "warn" ? "bg-amber-50" : i % 2 === 0 ? "bg-white" : "bg-gray-50"}>
-                    <td className="px-4 py-3 font-medium text-gray-900">{row.assumption}</td>
+                    <td className="px-4 py-3 font-medium text-gray-900">
+                      {auditTerm ? <FinancialTerm term={auditTerm}>{row.assumption}</FinancialTerm> : row.assumption}
+                    </td>
                     <td className="px-4 py-3 text-right font-mono font-bold text-[#0f2744]">{row.value}</td>
                     <td className="px-4 py-3 text-right font-mono text-gray-500 text-xs">{row.benchmark}</td>
                     <td className={`px-4 py-3 text-right font-mono text-xs ${row.delta.startsWith("+") ? "text-green-700" : row.delta.startsWith("-") ? "text-red-700" : "text-gray-400"}`}>{row.delta}</td>
@@ -388,7 +399,8 @@ export function FormulaTrace({ model }: { model: DCFModel }) {
                         : <span className="text-xs font-bold text-green-700 bg-green-50 px-2 py-0.5 rounded">OK</span>}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

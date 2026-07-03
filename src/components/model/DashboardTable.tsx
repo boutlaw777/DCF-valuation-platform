@@ -2,6 +2,7 @@
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { FinancialTerm } from "@/components/ui/FinancialTerm";
 
 export interface DashboardRow {
   id: string;
@@ -90,7 +91,7 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
     return <span className="text-blue-400 ml-1">{sortDir === "asc" ? "↑" : "↓"}</span>;
   }
 
-  const Th = ({ label, k, className = "" }: { label: string; k: SortKey; className?: string }) => (
+  const Th = ({ label, k, className = "" }: { label: JSX.Element | string; k: SortKey; className?: string }) => (
     <th
       className={`px-4 py-3 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wider cursor-pointer select-none whitespace-nowrap hover:text-gray-700 transition-colors ${className}`}
       onClick={() => toggleSort(k)}
@@ -166,9 +167,9 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
                   <Th label="Ticker" k="ticker" className="w-24" />
                   <Th label="Company" k="ticker" className="min-w-48" />
                   <Th label="Rating" k="rec" className="w-24" />
-                  <Th label="Target (Base)" k="baseIVPS" className="w-32" />
+                  <Th label={<FinancialTerm term="Base IVPS">Target (Base)</FinancialTerm>} k="baseIVPS" className="w-32" />
                   <Th label="Current Price" k="currentPrice" className="w-32" />
-                  <Th label="Upside" k="upside" className="w-28" />
+                  <Th label={<FinancialTerm term="Implied Upside">Upside</FinancialTerm>} k="upside" className="w-28" />
                   <Th label="Sector" k="sector" className="w-36" />
                   <Th label="Scenario" k="rec" className="w-24" />
                   <Th label="Last Updated" k="updatedAt" className="w-32" />
@@ -279,12 +280,14 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
                 <p className="text-sm font-medium text-gray-700 mb-3">{row.companyName}</p>
                 <div className="grid grid-cols-3 gap-2">
                   {[
-                    { label: "Price", value: row.currentPrice ? `$${row.currentPrice.toFixed(2)}` : "—", color: "text-gray-800" },
-                    { label: "Base IVPS", value: row.baseIVPS ? `$${row.baseIVPS.toFixed(2)}` : "—", color: "text-[#1a3a5c]" },
-                    { label: "Upside", value: row.upside !== undefined ? `${row.upside >= 0 ? "+" : ""}${row.upside.toFixed(1)}%` : "—", color: row.upside !== undefined ? row.upside >= 0 ? "text-green-700" : "text-red-700" : "text-gray-400" },
-                  ].map(({ label, value, color }) => (
+                    { label: "Price", termKey: "", value: row.currentPrice ? `$${row.currentPrice.toFixed(2)}` : "—", color: "text-gray-800" },
+                    { label: "Base IVPS", termKey: "Base IVPS", value: row.baseIVPS ? `$${row.baseIVPS.toFixed(2)}` : "—", color: "text-[#1a3a5c]" },
+                    { label: "Upside", termKey: "Implied Upside", value: row.upside !== undefined ? `${row.upside >= 0 ? "+" : ""}${row.upside.toFixed(1)}%` : "—", color: row.upside !== undefined ? row.upside >= 0 ? "text-green-700" : "text-red-700" : "text-gray-400" },
+                  ].map(({ label, termKey, value, color }) => (
                     <div key={label} className="bg-gray-50 rounded px-2 py-1.5">
-                      <p className="text-[10px] text-gray-400 uppercase tracking-wide">{label}</p>
+                      <p className="text-[10px] text-gray-400 uppercase tracking-wide">
+                        {termKey ? <FinancialTerm term={termKey}>{label}</FinancialTerm> : label}
+                      </p>
                       <p className={`text-xs font-mono font-semibold ${color}`}>{value}</p>
                     </div>
                   ))}

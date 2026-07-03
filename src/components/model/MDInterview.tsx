@@ -1,6 +1,7 @@
 "use client";
 import { useState, useMemo } from "react";
 import type { DCFModel } from "@/types/model";
+import { FinancialTerm } from "@/components/ui/FinancialTerm";
 
 function calcIVPS(model: DCFModel, scenario: "bear" | "base" | "bull"): number {
   const a = model.assumptions;
@@ -139,7 +140,7 @@ export function MDInterview({ model }: { model: DCFModel }) {
         </div>
         <div className="bg-blue-900/20 border-b border-gray-200 px-6 py-3 grid grid-cols-3 gap-4 text-sm">
           <div>
-            <p className="text-gray-400 text-xs uppercase tracking-wide">Base IVPS</p>
+            <p className="text-gray-400 text-xs uppercase tracking-wide"><FinancialTerm term="Base IVPS">Base IVPS</FinancialTerm></p>
             <p className="font-mono font-bold text-gray-900">${baseIVPS.toFixed(2)}</p>
           </div>
           <div>
@@ -147,7 +148,7 @@ export function MDInterview({ model }: { model: DCFModel }) {
             <p className="font-mono font-bold text-gray-900">${(model.currentPrice ?? 0).toFixed(2)}</p>
           </div>
           <div>
-            <p className="text-gray-400 text-xs uppercase tracking-wide">WACC (Base)</p>
+            <p className="text-gray-400 text-xs uppercase tracking-wide"><FinancialTerm term="Base WACC">WACC (Base)</FinancialTerm></p>
             <p className="font-mono font-bold text-gray-900">{(a.waccBase * 100).toFixed(1)}%</p>
           </div>
         </div>
