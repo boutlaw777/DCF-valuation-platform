@@ -163,7 +163,7 @@ export function InvestmentMemo({ model }: { model: DCFModel }) {
   .footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid #e5e7eb; font-size: 10px; color: #9ca3af; }
 </style></head><body>
 <div class="header">
-  <p style="font-size:10px;color:#888;text-transform:uppercase;letter-spacing:0.1em">BOE Group — Equity Research</p>
+  <p style="font-size:10px;color:#888;text-transform:uppercase;letter-spacing:0.1em">BOE Analytics — Equity Research</p>
   <h1>${model.companyName} (${model.ticker})</h1>
   <p>${model.sector ?? ""}${model.industry ? " · " + model.industry : ""}</p>
   <p style="margin-top:8px"><span class="badge ${rec.toLowerCase()}">${rec}</span></p>
@@ -195,7 +195,7 @@ ${memo.sections.map((s) => `<div class="section"><h3>${s.key}</h3>${s.body.split
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
         <div className="bg-[#0f2744] px-6 py-4 flex items-center justify-between">
           <div>
-            <p className="text-[10px] text-blue-300 uppercase tracking-widest font-semibold">BOE Group — Equity Research</p>
+            <p className="text-[10px] text-blue-300 uppercase tracking-widest font-semibold">BOE Analytics — Equity Research</p>
             <h2 className="text-white font-bold text-base mt-0.5">{model.companyName} ({model.ticker})</h2>
             <p className="text-blue-300 text-xs mt-0.5">{model.sector}{model.industry ? ` · ${model.industry}` : ""}</p>
           </div>
@@ -275,7 +275,7 @@ ${memo.sections.map((s) => `<div class="section"><h3>${s.key}</h3>${s.body.split
             {/* Letterhead */}
             {activeSection === "all" && (
               <div className="border-b-2 border-[#0f2744] pb-5 mb-7">
-                <p className="text-[10px] text-gray-400 uppercase tracking-widest font-semibold">BOE Group — Equity Research · Investment Memorandum</p>
+                <p className="text-[10px] text-gray-400 uppercase tracking-widest font-semibold">BOE Analytics — Equity Research · Investment Memorandum</p>
                 <h1 className="text-2xl font-bold text-gray-900 mt-1">{model.companyName} ({model.ticker})</h1>
                 <p className="text-sm text-gray-500 mt-0.5">{model.sector}{model.industry ? ` · ${model.industry}` : ""}</p>
                 <div className="flex items-center gap-4 mt-3 flex-wrap">

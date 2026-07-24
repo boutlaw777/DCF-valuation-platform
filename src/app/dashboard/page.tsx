@@ -99,7 +99,7 @@ export default async function DashboardPage() {
         <div className="flex items-center gap-3">
           <span className="text-base font-bold text-[#0f2744] tracking-tight">BOE DCF</span>
           <span className="text-gray-300 text-sm">|</span>
-          <span className="text-xs text-gray-400 font-medium uppercase tracking-widest">Equity Valuation Platform</span>
+          <span className="text-xs text-gray-400 font-medium uppercase tracking-widest">Speed to Conviction</span>
         </div>
         <div className="flex items-center gap-4">
           <span className="text-xs text-gray-500">{session.user.name ?? session.user.email}</span>
@@ -114,7 +114,7 @@ export default async function DashboardPage() {
         <div className="flex items-start justify-between mb-6">
           <div>
             <h1 className="text-xl font-bold text-gray-900 tracking-tight">Coverage Universe</h1>
-            <p className="text-xs text-gray-400 mt-0.5 uppercase tracking-widest">BOE Group — Equity Research</p>
+            <p className="text-xs text-gray-400 mt-0.5 uppercase tracking-widest">BOE Analytics — Equity Research</p>
           </div>
           <Link href="/model/new">
             <Button size="sm">+ New Model</Button>
@@ -156,7 +156,7 @@ export default async function DashboardPage() {
               </div>
             )}
             <div className="ml-auto text-right">
-              <p className="text-[10px] text-blue-400 uppercase tracking-widest">BOE Group</p>
+              <p className="text-[10px] text-blue-400 uppercase tracking-widest">BOE Analytics</p>
               <p className="text-[10px] text-blue-500">For Internal Use Only</p>
             </div>
           </div>

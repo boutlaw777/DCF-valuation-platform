@@ -218,7 +218,7 @@ export function DCFOutput({ model, scenario }: Props) {
           <span className="border border-red-600 text-red-600 text-xs font-bold uppercase tracking-widest px-2 py-0.5 rounded">
             Confidential
           </span>
-          <p className="text-xs text-gray-400 font-mono">BOE Group</p>
+          <p className="text-xs text-gray-400 font-mono">BOE Analytics</p>
         </div>
       </div>
 
@@ -653,7 +653,7 @@ export function DCFOutput({ model, scenario }: Props) {
           </div>
         </div>
         <div className="bg-gray-50 px-5 py-2.5 border-t border-gray-200 text-xs text-gray-400 italic">
-          Source: BOE Group DCF Model. Note: All values per share. Projections based on analyst estimates. For internal use only.
+          Source: BOE Analytics DCF Model. Note: All values per share. Projections based on analyst estimates. For internal use only.
         </div>
       </div>
 

@@ -146,6 +146,9 @@ export default function NewModelPage() {
     try { fin = JSON.parse(finText); } catch { setError(`Invalid response: ${finText.slice(0, 200)}`); setLoading(false); setStatus(""); return; }
     if (fin.error) { setError(`Could not load financials: ${fin.error}`); setLoading(false); setStatus(""); return; }
 
+    // Drop unreported fiscal years (FMP can return an empty upcoming FY row)
+    fin.periods = (fin.periods as { revenue: number }[]).filter((p) => p.revenue > 0);
+
     setStatus("Generating AI assumptions...");
     const aiRaw = await fetch("/api/assumptions", {
       method: "POST",

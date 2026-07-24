@@ -70,7 +70,7 @@ export function DCFExecutiveSummary({ model, baseIVPS, bearIVPS, bullIVPS }: Pro
       <div className="bg-white px-6 pt-5 pb-4 border-b border-gray-200">
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1">
-            <p className="text-[10px] text-gray-400 uppercase tracking-widest font-semibold mb-1">BOE Group — Equity Research</p>
+            <p className="text-[10px] text-gray-400 uppercase tracking-widest font-semibold mb-1">BOE Analytics — Equity Research</p>
             <h2 className="text-lg font-bold text-gray-900">{model.companyName} ({model.ticker})</h2>
             <p className="text-sm text-gray-500 mt-0.5">{model.sector}{model.industry ? ` · ${model.industry}` : ""}</p>
           </div>

@@ -388,7 +388,7 @@ export function buildCompsSheet(
   row += 2;
   ws.mergeCells(`A${row}:E${row}`);
   ws.getCell(`A${row}`).value =
-    `Source: BOE Group DCF Model. Note: Football field shows per-share intrinsic value ranges derived from DCF analysis. ` +
+    `Source: BOE Analytics DCF Model. Note: Football field shows per-share intrinsic value ranges derived from DCF analysis. ` +
     `Bear/Base/Bull reflect scenario assumptions. Current price as of model date. For internal use only.`;
   ws.getCell(`A${row}`).font = { italic: true, size: 8, color: { argb: "FF808080" }, name: "Calibri" };
   ws.getCell(`A${row}`).alignment = { wrapText: true };

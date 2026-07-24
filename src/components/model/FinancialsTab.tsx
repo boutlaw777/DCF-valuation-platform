@@ -78,7 +78,8 @@ function THead({ cols }: { cols: { year: number }[] }) {
 }
 
 export function FinancialsTab({ model }: { model: DCFModel }) {
-  const hist = model.historicalPeriods;
+  // Drop unreported periods (e.g. a fiscal year FMP returns with no revenue yet)
+  const hist = model.historicalPeriods.filter((p) => p.revenue > 0);
   const ticker = model.ticker;
   const companyName = model.companyName;
   const sector = model.sector ?? "";

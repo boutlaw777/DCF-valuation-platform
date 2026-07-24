@@ -32,6 +32,8 @@ export default function ModelPage() {
       if (data.modelData) {
         const m = JSON.parse(data.modelData) as DCFModel;
         m.id = data.id;
+        // Drop unreported fiscal years (FMP can return an empty upcoming FY row)
+        m.historicalPeriods = m.historicalPeriods.filter((p) => p.revenue > 0);
         setModel(m);
         setPrevAssumptions(JSON.stringify(m.assumptions));
       }
@@ -225,7 +227,7 @@ export default function ModelPage() {
         <div className="text-right">
           <p className="text-[10px] text-blue-300 uppercase tracking-widest font-semibold">Model Date</p>
           <p className="text-xs text-blue-200 font-mono">{modelDate}</p>
-          <p className="text-[10px] text-blue-400 mt-0.5">BOE Group — For Internal Use Only</p>
+          <p className="text-[10px] text-blue-400 mt-0.5">BOE Analytics — For Internal Use Only</p>
         </div>
       </div>
 
