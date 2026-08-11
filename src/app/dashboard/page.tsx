@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { DashboardTable, type DashboardRow } from "@/components/model/DashboardTable";
+import { SignOutButton } from "@/components/auth/SignOutButton";
 
 export default async function DashboardPage() {
   const session = await auth();
@@ -103,9 +104,7 @@ export default async function DashboardPage() {
         </div>
         <div className="flex items-center gap-4">
           <span className="text-xs text-gray-500">{session.user.name ?? session.user.email}</span>
-          <Link href="/api/auth/signout">
-            <Button variant="ghost" size="sm">Sign Out</Button>
-          </Link>
+          <SignOutButton />
         </div>
       </nav>
 

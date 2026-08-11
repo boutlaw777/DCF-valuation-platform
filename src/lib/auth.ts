@@ -7,6 +7,9 @@ import bcrypt from "bcryptjs";
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
   session: { strategy: "jwt" },
+  // Self-hosted behind a reverse proxy: derive the origin from the request
+  // host headers instead of a hard-coded AUTH_URL.
+  trustHost: true,
   pages: {
     signIn: "/login",
     error: "/login",
