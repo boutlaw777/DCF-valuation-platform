@@ -2,6 +2,7 @@
 import { useState, useMemo } from "react";
 import type { DCFModel } from "@/types/model";
 import { FinancialTerm } from "@/components/ui/FinancialTerm";
+import { FeatureHelp } from "@/components/ui/FeatureHelp";
 
 function calcIVPS(model: DCFModel, scenario: "bear" | "base" | "bull"): number {
   const a = model.assumptions;
@@ -121,6 +122,28 @@ export function MDInterview({ model }: { model: DCFModel }) {
 
   return (
     <div className="space-y-8">
+      <FeatureHelp title="What is MD Interview mode for?" defaultOpen={sessionCount === 0}>
+        <p>
+          A <strong>pressure test, not part of the valuation</strong>. It asks the questions a
+          Managing Director would ask about this specific model — built from your actual
+          numbers — then grades how well you defended them.
+        </p>
+        <p>
+          You answer in your own words. The AI returns a grade from A–F, what you got right,
+          what you missed, an ideal answer, and the follow-up the MD would ask next. Answer
+          several questions to build a session grade.
+        </p>
+        <p>
+          <strong>It never changes the model</strong>, the assumptions, or the rating.
+        </p>
+        <p>
+          A low grade means your <em>defence</em> was thin, not that the model is wrong. Read
+          the &ldquo;missed&rdquo; list — if it names an assumption you hadn&apos;t consciously
+          chosen, that&apos;s the real finding. Use it before an IC or client meeting, or when a
+          model produces an output you didn&apos;t expect.
+        </p>
+      </FeatureHelp>
+
       {/* Header */}
       <div className="rounded-2xl overflow-hidden border border-gray-200 shadow-sm">
         <div className="bg-gray-900 px-6 py-5 flex items-center justify-between">
