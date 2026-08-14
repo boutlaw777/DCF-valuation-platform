@@ -275,6 +275,8 @@ export function ChartsTab({ model }: Props) {
     openingOtherLiabilities: stored.openingOtherLiabilities ?? derived.openingOtherLiabilities ?? 0,
     openingEquity: stored.openingEquity ?? derived.openingEquity ?? 0,
     interestRate: stored.interestRate ?? derived.interestRate ?? 0.05,
+    // Legacy models have no stored split; fall back to the company's actual one.
+    currentDebtPct: stored.currentDebtPct ?? derived.currentDebtPct ?? 0.15,
     debtRepaymentPct: stored.debtRepaymentPct ?? 0.05,
     newDebtPct: stored.newDebtPct ?? 0,
     dividendPctNI: stored.dividendPctNI ?? 0.15,

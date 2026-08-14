@@ -5,6 +5,7 @@ import { fmtPct, fmt } from "@/lib/utils";
 import type { DCFAssumptions, AssumptionSource, FinancialPeriod } from "@/types/model";
 import { ExplainButton } from "./ExplainButton";
 import { FinancialTerm } from "@/components/ui/FinancialTerm";
+import { deriveBaselineAssumptions } from "@/lib/assumptionDefaults";
 
 interface Props {
   ticker: string;
@@ -15,26 +16,38 @@ interface Props {
   assumptions: DCFAssumptions;
   sources: AssumptionSource[];
   aiNarrative?: string;
+  /** Used with share count to weight WACC on market rather than book equity. */
+  currentPrice?: number;
   onUpdate: (a: DCFAssumptions, s: AssumptionSource[], narrative?: string) => void;
 }
 
 export function AssumptionsPanel({
   ticker, companyName, sector, industry, historicalPeriods,
-  assumptions, sources, aiNarrative, onUpdate,
+  assumptions, sources, aiNarrative, currentPrice, onUpdate,
 }: Props) {
   const [loading, setLoading] = useState(false);
+  const [rederiving, setRederiving] = useState(false);
   const [narrative, setNarrative] = useState(aiNarrative ?? "");
   const [aiError, setAiError] = useState("");
+  const [notice, setNotice] = useState("");
   const [local, setLocal] = useState<DCFAssumptions>(assumptions);
+
+  // sharesOutstanding is in millions; price in dollars.
+  const marketCapUsd = currentPrice && local.sharesOutstanding > 0
+    ? currentPrice * local.sharesOutstanding * 1e6
+    : undefined;
 
   async function runAI() {
     setLoading(true);
     setAiError("");
+    setNotice("");
     try {
       const res = await fetch("/api/assumptions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ticker, companyName, sector, industry, historicalPeriods }),
+        body: JSON.stringify({
+          ticker, companyName, sector, industry, historicalPeriods, marketCapUsd,
+        }),
       });
       const text = await res.text();
       if (!text) { setAiError("Empty response from AI service"); return; }
@@ -44,11 +57,48 @@ export function AssumptionsPanel({
         setLocal(data.assumptions);
         setNarrative(data.narrative ?? "");
         onUpdate(data.assumptions, data.sources ?? [], data.narrative ?? "");
+        if (Array.isArray(data.rejected) && data.rejected.length > 0) {
+          setNotice(
+            `Reverted to the filings-derived baseline for: ${data.rejected.join(", ")}.`,
+          );
+        }
       }
     } catch (e) {
       setAiError(e instanceof Error ? e.message : "AI request failed");
     } finally {
       setLoading(false);
+    }
+  }
+
+  /**
+   * Rebuild assumptions from the company's reported financials, discarding whatever
+   * is currently stored. This is the repair path for models created while the
+   * assumption service was failing silently onto generic constants.
+   */
+  function rederiveFromFilings() {
+    setRederiving(true);
+    setAiError("");
+    setNotice("");
+    try {
+      const { assumptions: derived, ungrounded } = deriveBaselineAssumptions(
+        historicalPeriods,
+        { marketCapUsd },
+      );
+      // Share count and net debt are facts already attached to the model — keep them.
+      const next: DCFAssumptions = {
+        ...derived,
+        sharesOutstanding: local.sharesOutstanding || derived.sharesOutstanding,
+        netDebt: local.netDebt,
+        minorityInterest: local.minorityInterest,
+      };
+      setLocal(next);
+      onUpdate(next, [], narrative);
+      setNotice(
+        `Assumptions re-derived from FY${historicalPeriods[0]?.year ?? "—"} filings.` +
+        (ungrounded.length > 0 ? ` Still not grounded: ${ungrounded.join("; ")}.` : ""),
+      );
+    } finally {
+      setRederiving(false);
     }
   }
 
@@ -74,14 +124,32 @@ export function AssumptionsPanel({
           <div className="w-1 h-6 bg-[#0f2744] rounded"></div>
           <h2 className="text-base font-bold text-gray-900 uppercase tracking-wide">Model Assumptions</h2>
         </div>
-        <Button onClick={runAI} loading={loading} size="sm">
-          AI Auto-Fill
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            onClick={rederiveFromFilings}
+            loading={rederiving}
+            size="sm"
+            variant="secondary"
+            disabled={historicalPeriods.length === 0}
+            title="Rebuild every assumption from this company's reported financials"
+          >
+            Re-derive from Filings
+          </Button>
+          <Button onClick={runAI} loading={loading} size="sm">
+            AI Auto-Fill
+          </Button>
+        </div>
       </div>
 
       {aiError && (
         <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
           AI Error: {aiError}
+        </div>
+      )}
+
+      {notice && (
+        <div className="text-sm text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-4 py-3">
+          {notice}
         </div>
       )}
 

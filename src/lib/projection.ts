@@ -193,8 +193,11 @@ export function projectThreeStatements(
     const otherAssets = a.openingOtherAssets; // held flat (simplification)
     const totalAssets = totalCurrentAssets + ppe + otherAssets;
 
-    const shortTermDebt = closingDebt * 0.15; // ~15% of debt is current
-    const longTermDebt = closingDebt * 0.85;
+    // Current/non-current split comes from the company's own balance sheet.
+    // Falls back to 15% only for models stored before this was derived.
+    const currentDebtPct = a.currentDebtPct ?? 0.15;
+    const shortTermDebt = closingDebt * currentDebtPct;
+    const longTermDebt = closingDebt * (1 - currentDebtPct);
     const totalCurrentLiabilities = ap + shortTermDebt;
     const otherLiabilities = a.openingOtherLiabilities;
     const totalLiabilities = totalCurrentLiabilities + longTermDebt + otherLiabilities;
@@ -336,7 +339,15 @@ export function deriveDriversFromHistory(hist: FinancialPeriod[]): Partial<DCFAs
     ? Math.abs(latest.interestExpense ?? 0) / latestDebt
     : 0.05;
 
+  // Current portion of debt, from the reported balance-sheet split
+  const currentDebtShare = latestDebt > 0
+    ? (latest.shortTermDebt ?? 0) / latestDebt
+    : 0.15;
+
   return {
+    currentDebtPct: isFinite(currentDebtShare)
+      ? Math.min(1, Math.max(0, currentDebtShare))
+      : 0.15,
     arDays: isFinite(avgARDays) && avgARDays > 0 ? Math.round(avgARDays) : 45,
     apDays: isFinite(avgAPDays) && avgAPDays > 0 ? Math.round(avgAPDays) : 35,
     inventoryDays: isFinite(avgInvDays) && avgInvDays > 0 ? Math.round(avgInvDays) : 30,

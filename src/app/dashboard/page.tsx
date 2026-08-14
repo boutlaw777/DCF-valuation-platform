@@ -5,6 +5,9 @@ import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { DashboardTable, type DashboardRow } from "@/components/model/DashboardTable";
 import { SignOutButton } from "@/components/auth/SignOutButton";
+import { validateAssumptions, ratingIsTrustworthy } from "@/lib/assumptionValidation";
+import { ratingFromIVPS, upsidePct, detectRatingDrift, isMaterialMove } from "@/lib/rating";
+import type { DCFAssumptions, FinancialPeriod } from "@/types/model";
 
 export default async function DashboardPage() {
   const session = await auth();
@@ -16,35 +19,47 @@ export default async function DashboardPage() {
     take: 50,
   });
 
+  // Most recent version snapshot per model, used to detect rating drift since the last
+  // refresh (improvement #5). One query for the whole page rather than per row.
+  const versions = await prisma.modelVersion.findMany({
+    where: { modelId: { in: models.map((m) => m.id) } },
+    orderBy: { versionNum: "desc" },
+    select: { modelId: true, versionNum: true, baseIVPS: true },
+  });
+  const latestVersion = new Map<string, { versionNum: number; baseIVPS: number | null }>();
+  for (const v of versions) {
+    if (!latestVersion.has(v.modelId)) {
+      latestVersion.set(v.modelId, { versionNum: v.versionNum, baseIVPS: v.baseIVPS });
+    }
+  }
+
   const rows: DashboardRow[] = models.map((m) => {
     let currentPrice: number | undefined;
     let sector: string | undefined;
     let baseIVPS: number | undefined;
+    // Coverage-universe ratings are withheld on the same basis as the model page: a
+    // rating built on assumptions that contradict the filings is an artifact.
+    let ratingTrusted = true;
 
     try {
       const data = JSON.parse(m.modelData as string) as {
         currentPrice?: number;
         sector?: string;
-        assumptions?: {
-          revenueGrowthBase: number[];
-          ebitMarginBase: number;
-          taxRate: number;
-          depreciationPct: number;
-          capexPct: number;
-          waccBase: number;
-          terminalGrowthRate: number;
-          projectionYears: number;
-          netDebt: number;
-          minorityInterest: number;
-          sharesOutstanding: number;
-        };
-        historicalPeriods?: { revenue: number }[];
+        assumptions?: DCFAssumptions;
+        historicalPeriods?: FinancialPeriod[];
       };
       currentPrice = data.currentPrice;
       sector = data.sector;
 
       const a = data.assumptions;
       const hist = data.historicalPeriods;
+
+      if (a && hist?.length) {
+        ratingTrusted = ratingIsTrustworthy(validateAssumptions(a, hist));
+      } else {
+        ratingTrusted = false;
+      }
+
       if (a && hist?.length) {
         let rev = hist[0].revenue / 1e6;
         const fcfs: number[] = [];
@@ -63,17 +78,16 @@ export default async function DashboardPage() {
           baseIVPS = (ev - a.netDebt - a.minorityInterest) / a.sharesOutstanding;
         }
       }
-    } catch { /* skip */ }
+    } catch { ratingTrusted = false; }
 
-    const upside = baseIVPS && currentPrice && currentPrice > 0
-      ? ((baseIVPS - currentPrice) / currentPrice) * 100
-      : undefined;
+    const upside = upsidePct(baseIVPS, currentPrice) ?? undefined;
+    const rec = ratingTrusted ? (ratingFromIVPS(baseIVPS, currentPrice) ?? undefined) : undefined;
 
-    const rec = baseIVPS && currentPrice && currentPrice > 0
-      ? baseIVPS > currentPrice * 1.1 ? "BUY" as const
-      : baseIVPS < currentPrice * 0.9 ? "SELL" as const
-      : "HOLD" as const
-      : undefined;
+    // Drift is only meaningful where the rating itself is trustworthy.
+    const prev = latestVersion.get(m.id);
+    const drift = ratingTrusted
+      ? detectRatingDrift(baseIVPS, prev?.baseIVPS, currentPrice)
+      : null;
 
     return {
       id: m.id,
@@ -86,6 +100,15 @@ export default async function DashboardPage() {
       baseIVPS,
       rec,
       upside,
+      needsReview: !ratingTrusted,
+      drift: isMaterialMove(drift) && drift ? {
+        previous: drift.previous,
+        current: drift.current,
+        changed: drift.changed,
+        isReversal: drift.isReversal,
+        ivpsChangePct: drift.ivpsChangePct,
+        fromVersion: prev?.versionNum,
+      } : undefined,
     };
   });
 

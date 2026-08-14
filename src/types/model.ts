@@ -62,6 +62,12 @@ export interface DCFAssumptions {
   interestRate: number;      // Interest rate on debt (decimal)
   debtRepaymentPct: number;  // % of opening debt repaid per year
   newDebtPct: number;        // New debt raised as % of CapEx
+  /**
+   * Share of total debt classified as current, derived from the company's actual
+   * balance-sheet split. Optional for backward compatibility with models stored
+   * before this was derived; projection falls back to 15% and flags it.
+   */
+  currentDebtPct?: number;
 
   // PP&E Roll-forward
   openingPPE: number;        // Net PP&E at start of projection ($M)
@@ -87,6 +93,16 @@ export interface AssumptionSource {
   rationale: string;
 }
 
+/**
+ * Where a model's assumptions actually came from. Recorded at creation so the UI can
+ * tell an analyst whether they are looking at a sourced view or a fallback.
+ *
+ * - `ai-adjusted`  — derived from reported financials, then adjusted by the AI layer
+ * - `derived`      — derived from reported financials only (AI unavailable)
+ * - `template`     — generic constants; no usable financials. Not a valuation.
+ */
+export type AssumptionProvenance = "ai-adjusted" | "derived" | "template";
+
 export interface DCFModel {
   id: string;
   userId: string;
@@ -103,6 +119,10 @@ export interface DCFModel {
   activeScenario: Scenario;
   createdAt: string;
   updatedAt: string;
+  /** Optional — absent on models created before provenance was tracked. */
+  assumptionProvenance?: AssumptionProvenance;
+  /** Fields the baseline could not ground in reported financials. */
+  ungroundedFields?: string[];
 }
 
 export interface CompanySearchResult {

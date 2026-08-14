@@ -7,13 +7,14 @@ export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { ticker, companyName, sector, industry, historicalPeriods } =
+  const { ticker, companyName, sector, industry, historicalPeriods, marketCapUsd } =
     await req.json() as {
       ticker: string;
       companyName: string;
       sector: string;
       industry: string;
       historicalPeriods: FinancialPeriod[];
+      marketCapUsd?: number;
     };
 
   if (!ticker || !historicalPeriods?.length) {
@@ -26,7 +27,8 @@ export async function POST(req: NextRequest) {
       companyName,
       sector ?? "Unknown",
       industry ?? "Unknown",
-      historicalPeriods
+      historicalPeriods,
+      marketCapUsd
     );
     return NextResponse.json(result);
   } catch (err: unknown) {

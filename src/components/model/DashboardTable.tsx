@@ -14,6 +14,17 @@ export interface DashboardRow {
   baseIVPS?: number;
   rec?: "BUY" | "SELL" | "HOLD";
   upside?: number;
+  /** Assumptions contradict the filings — rating withheld pending analyst review. */
+  needsReview?: boolean;
+  /** Rating or valuation move since the last saved version (improvement #5). */
+  drift?: {
+    previous: "BUY" | "SELL" | "HOLD";
+    current: "BUY" | "SELL" | "HOLD";
+    changed: boolean;
+    isReversal: boolean;
+    ivpsChangePct: number | null;
+    fromVersion?: number;
+  };
 }
 
 type SortKey = "ticker" | "upside" | "currentPrice" | "baseIVPS" | "updatedAt" | "sector" | "rec";
@@ -194,7 +205,34 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
                     <td className="px-4 py-3 text-gray-700 font-medium">{row.companyName}</td>
                     <td className="px-4 py-3">
                       {row.rec ? (
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${REC_COLORS[row.rec]}`}>{row.rec}</span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${REC_COLORS[row.rec]}`}>{row.rec}</span>
+                          {row.drift && (
+                            <span
+                              className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${
+                                row.drift.isReversal
+                                  ? "bg-red-50 text-red-700 border-red-300"
+                                  : row.drift.changed
+                                    ? "bg-amber-50 text-amber-800 border-amber-300"
+                                    : "bg-blue-50 text-blue-700 border-blue-200"
+                              }`}
+                              title={
+                                row.drift.changed
+                                  ? `Moved ${row.drift.previous} → ${row.drift.current}${row.drift.fromVersion !== undefined ? ` since v${row.drift.fromVersion}` : ""}`
+                                  : `Intrinsic value moved ${row.drift.ivpsChangePct?.toFixed(1)}% with no rating change`
+                              }
+                            >
+                              {row.drift.changed ? `was ${row.drift.previous}` : "moved"}
+                            </span>
+                          )}
+                        </span>
+                      ) : row.needsReview ? (
+                        <span
+                          className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300"
+                          title="Assumptions contradict reported financials — open the model to review"
+                        >
+                          REVIEW
+                        </span>
                       ) : (
                         <span className="text-gray-300 text-xs">—</span>
                       )}
@@ -273,7 +311,16 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
                   <p className="font-mono font-bold text-white text-base">{row.ticker}</p>
                   {row.sector && <p className="text-[10px] text-blue-300 uppercase tracking-widest mt-0.5">{row.sector}</p>}
                 </div>
-                {row.rec && <span className={`text-xs font-bold px-2.5 py-1 rounded ${REC_COLORS[row.rec]}`}>{row.rec}</span>}
+                {row.rec ? (
+                  <span className={`text-xs font-bold px-2.5 py-1 rounded ${REC_COLORS[row.rec]}`}>{row.rec}</span>
+                ) : row.needsReview ? (
+                  <span
+                    className="text-[10px] font-bold px-2.5 py-1 rounded bg-amber-100 text-amber-800"
+                    title="Assumptions contradict reported financials — open the model to review"
+                  >
+                    REVIEW
+                  </span>
+                ) : null}
               </div>
               <Link href={`/model/${row.id}`} className="block flex-1 px-4 py-3">
                 <p className="text-sm font-medium text-gray-700 mb-3">{row.companyName}</p>

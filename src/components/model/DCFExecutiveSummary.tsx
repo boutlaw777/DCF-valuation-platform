@@ -3,6 +3,10 @@ import { useState } from "react";
 import { fmt } from "@/lib/utils";
 import type { DCFModel } from "@/types/model";
 import { FinancialTerm } from "@/components/ui/FinancialTerm";
+import { validateAssumptions, ratingIsTrustworthy } from "@/lib/assumptionValidation";
+import { AssumptionWarnings } from "@/components/model/AssumptionWarnings";
+import { FeatureHelp } from "@/components/ui/FeatureHelp";
+import { ratingFromIVPS, upsidePct } from "@/lib/rating";
 
 interface Props {
   model: DCFModel;
@@ -24,13 +28,20 @@ export function DCFExecutiveSummary({ model, baseIVPS, bearIVPS, bullIVPS }: Pro
 
   const a = model.assumptions;
   const currentPrice = model.currentPrice ?? 0;
-  const upside = currentPrice > 0 ? ((baseIVPS - currentPrice) / currentPrice) * 100 : null;
-  const rec = baseIVPS > currentPrice * 1.1 ? "BUY" : baseIVPS < currentPrice * 0.9 ? "SELL" : "HOLD";
+  const upside = upsidePct(baseIVPS, currentPrice);
+  // Shared thresholds — see lib/rating.ts. HOLD is the neutral default when price is
+  // unavailable, matching the previous behaviour.
+  const rec = ratingFromIVPS(baseIVPS, currentPrice) ?? "HOLD";
   const recColors = { BUY: "bg-green-700", SELL: "bg-red-700", HOLD: "bg-amber-600" };
   const recBorder = { BUY: "border-green-700 text-green-700", SELL: "border-red-700 text-red-700", HOLD: "border-amber-600 text-amber-600" };
   const baseRevGrowth = a.revenueGrowthBase.reduce((s, v) => s + v, 0) / a.revenueGrowthBase.length;
   const hist = model.historicalPeriods;
   const latest = hist[0];
+
+  // Validated at render from assumptions + filings, so models created before this
+  // check existed are covered too.
+  const warnings = validateAssumptions(a, hist);
+  const showRating = ratingIsTrustworthy(warnings);
 
   async function generate() {
     setLoading(true);
@@ -65,6 +76,8 @@ export function DCFExecutiveSummary({ model, baseIVPS, bearIVPS, bullIVPS }: Pro
   }
 
   return (
+    <>
+    <AssumptionWarnings warnings={warnings} ungroundedFields={model.ungroundedFields} />
     <div className="border border-gray-200 rounded-xl overflow-hidden mb-0 shadow-sm">
       {/* Research note header */}
       <div className="bg-white px-6 pt-5 pb-4 border-b border-gray-200">
@@ -75,9 +88,20 @@ export function DCFExecutiveSummary({ model, baseIVPS, bearIVPS, bullIVPS }: Pro
             <p className="text-sm text-gray-500 mt-0.5">{model.sector}{model.industry ? ` · ${model.industry}` : ""}</p>
           </div>
           <div className="flex items-center gap-3 flex-shrink-0">
-            <span className={`${recColors[rec as keyof typeof recColors]} text-white font-bold text-base px-5 py-2 rounded-lg`}>
-              {rec}
-            </span>
+            {showRating ? (
+              <span className={`${recColors[rec as keyof typeof recColors]} text-white font-bold text-base px-5 py-2 rounded-lg`}>
+                {rec}
+              </span>
+            ) : (
+              /* A rating computed from assumptions that contradict the filings reads as
+                 a conclusion when it is an artifact. Withhold it until reconciled. */
+              <span
+                className="border border-gray-300 bg-gray-100 text-gray-500 font-bold text-xs px-4 py-2 rounded-lg uppercase tracking-wider"
+                title="Rating withheld: assumptions contradict reported financials"
+              >
+                Not Rated
+              </span>
+            )}
             <div className="text-right">
               <p className="text-[10px] text-gray-400 uppercase tracking-widest">Target (Base)</p>
               <p className="text-xl font-bold text-gray-900 font-mono">${fmt(baseIVPS, 2)}</p>
@@ -120,8 +144,11 @@ export function DCFExecutiveSummary({ model, baseIVPS, bearIVPS, bullIVPS }: Pro
           <div className="ml-auto">
             <button
               onClick={generate}
-              disabled={loading}
-              className="flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#0f2744] text-white rounded-lg hover:bg-[#1a3a5c] disabled:opacity-50 transition-colors"
+              disabled={loading || !showRating}
+              title={showRating
+                ? undefined
+                : "Reconcile the flagged assumptions before generating an investment view"}
+              className="flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#0f2744] text-white rounded-lg hover:bg-[#1a3a5c] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               {loading ? (
                 <>
@@ -213,8 +240,29 @@ export function DCFExecutiveSummary({ model, baseIVPS, bearIVPS, bullIVPS }: Pro
       )}
 
       {!data && !loading && (
-        <div className="bg-gray-50 px-6 py-4 text-center">
-          <p className="text-sm text-gray-400">Click <strong>Generate Investment View</strong> to produce an AI-powered research note summary for {model.ticker}.</p>
+        <div className="bg-gray-50 px-6 py-4">
+          <p className="text-sm text-gray-400 text-center mb-3">
+            Click <strong>Generate Investment View</strong> to produce an AI-powered research note summary for {model.ticker}.
+          </p>
+          <FeatureHelp title="What does Generate Investment View produce?">
+            <p>
+              It turns the finished model into the <strong>prose top-sheet of a research
+              note</strong>: an investment view paragraph, a recommendation, a conviction level,
+              key drivers, and key risks — written from this model&apos;s own numbers (bear/base/bull
+              IVPS, upside vs price, WACC, margins, growth).
+            </p>
+            <p>
+              <strong>Run it once the assumptions are settled.</strong> Earlier than that and you
+              get prose you&apos;ll discard. Regenerating overwrites the previous view — save a model
+              version first if you want to keep it.
+            </p>
+            <p>
+              It <strong>describes</strong> the model, it does not validate it. If assumptions are
+              wrong but not wrong enough to trip the confidence gate, the prose will confidently
+              explain a wrong number. It is disabled entirely while a critical assumption warning
+              is open.
+            </p>
+          </FeatureHelp>
         </div>
       )}
 
@@ -225,5 +273,6 @@ export function DCFExecutiveSummary({ model, baseIVPS, bearIVPS, bullIVPS }: Pro
         </div>
       )}
     </div>
+    </>
   );
 }

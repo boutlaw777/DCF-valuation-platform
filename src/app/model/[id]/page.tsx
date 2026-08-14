@@ -18,6 +18,8 @@ import { DCFExecutiveSummary } from "@/components/model/DCFExecutiveSummary";
 import { ChartsTab } from "@/components/model/ChartsTab";
 import { VersionHistory } from "@/components/model/VersionHistory";
 import { FinancialTerm } from "@/components/ui/FinancialTerm";
+import { RatingDriftAlert } from "@/components/model/RatingDriftAlert";
+import { detectRatingDrift, isMaterialMove } from "@/lib/rating";
 
 export default function ModelPage() {
   const { id } = useParams<{ id: string }>();
@@ -26,6 +28,8 @@ export default function ModelPage() {
   const [exporting, setExporting] = useState(false);
   const [activeTab, setActiveTab] = useState<"output" | "assumptions" | "financials" | "comps" | "charts" | "versions" | "interview" | "memo" | "qc" | "trace">("output");
   const [prevAssumptions, setPrevAssumptions] = useState<string | null>(null);
+  // Latest saved version, used to flag a rating move since the last refresh.
+  const [lastVersion, setLastVersion] = useState<{ versionNum: number; baseIVPS: number | null } | null>(null);
 
   useEffect(() => {
     fetch(`/api/model?id=${id}`).then((r) => r.json()).then((data) => {
@@ -38,6 +42,16 @@ export default function ModelPage() {
         setPrevAssumptions(JSON.stringify(m.assumptions));
       }
     });
+  }, [id]);
+
+  useEffect(() => {
+    fetch(`/api/versions?modelId=${id}`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((vs: Array<{ versionNum: number; baseIVPS: number | null }>) => {
+        // Versions come back newest first.
+        if (Array.isArray(vs) && vs.length > 0) setLastVersion(vs[0]);
+      })
+      .catch(() => { /* drift badge is advisory */ });
   }, [id]);
 
   const handleAssumptionsUpdate = useCallback((a: DCFAssumptions, s: AssumptionSource[], narrative?: string) => {
@@ -263,6 +277,16 @@ export default function ModelPage() {
       <main className="flex-1 max-w-7xl mx-auto w-full px-6 py-6">
         {activeTab === "output" && (
           <div className="space-y-6">
+            {(() => {
+              const drift = detectRatingDrift(baseIVPS, lastVersion?.baseIVPS, currentPrice);
+              return isMaterialMove(drift) && drift ? (
+                <RatingDriftAlert
+                  drift={drift}
+                  fromVersion={lastVersion?.versionNum}
+                  modelId={model.id}
+                />
+              ) : null;
+            })()}
             {baseIVPS && bearIVPS && bullIVPS && (
               <DCFExecutiveSummary
                 model={model}
@@ -284,6 +308,7 @@ export default function ModelPage() {
             assumptions={model.assumptions}
             sources={model.assumptionSources}
             aiNarrative={model.aiNarrative}
+            currentPrice={model.currentPrice}
             onUpdate={handleAssumptionsUpdate}
           />
         )}

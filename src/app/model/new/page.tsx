@@ -1,53 +1,21 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useRef, useCallback, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import type { DCFAssumptions, DCFModel, CompanySearchResult } from "@/types/model";
+import type {
+  DCFAssumptions, DCFModel, CompanySearchResult, FinancialPeriod, AssumptionProvenance,
+} from "@/types/model";
+import { deriveBaselineAssumptions, reconcileWithBaseline } from "@/lib/assumptionDefaults";
+import { validateAssumptions } from "@/lib/assumptionValidation";
 
-const DEFAULT_ASSUMPTIONS: DCFAssumptions = {
-  revenueGrowthRates: [0.05, 0.05, 0.05, 0.05, 0.05],
-  revenueGrowthBear: [0.02, 0.02, 0.02, 0.02, 0.02],
-  revenueGrowthBase: [0.05, 0.05, 0.05, 0.04, 0.04],
-  revenueGrowthBull: [0.1, 0.09, 0.08, 0.07, 0.06],
-  ebitMarginBear: 0.1,
-  ebitMarginBase: 0.15,
-  ebitMarginBull: 0.2,
-  taxRate: 0.21,
-  depreciationPct: 0.04,
-  capexPct: 0.05,
-  nwcChangePct: 0.03,
-  terminalGrowthRate: 0.025,
-  waccBear: 0.11,
-  waccBase: 0.09,
-  waccBull: 0.08,
-  projectionYears: 5,
-  netDebt: 0,
-  sharesOutstanding: 100,
-  minorityInterest: 0,
-  // Working Capital
-  arDays: 45,
-  apDays: 35,
-  inventoryDays: 30,
-  // Debt Schedule
-  openingDebt: 0,
-  interestRate: 0.05,
-  debtRepaymentPct: 0.05,
-  newDebtPct: 0,
-  // PP&E
-  openingPPE: 0,
-  // Financing
-  dividendPctNI: 0,
-  buybackPctNI: 0,
-  // Opening Balance Sheet ($M)
-  openingCash: 0,
-  openingAR: 0,
-  openingInventory: 0,
-  openingAP: 0,
-  openingOtherAssets: 0,
-  openingOtherLiabilities: 0,
-  openingEquity: 0,
-};
+/**
+ * Assumptions are derived from each company's reported financials — there is
+ * deliberately no generic per-company default here. A shared static block was the
+ * root cause of models silently valuing every company on a 15% EBIT margin when the
+ * assumption service failed. See lib/assumptionDefaults.ts.
+ */
 
 // Common company name → ticker lookup (works without FMP search)
 const NAME_MAP: Record<string, string> = {
@@ -79,16 +47,69 @@ function resolveInput(input: string): string | null {
   return null;
 }
 
+/** Outcome of building one model, so single and bulk paths can share the pipeline. */
+interface BuildResult {
+  ticker: string;
+  id?: string;
+  companyName?: string;
+  error?: string;
+  notices: string[];
+}
+
+interface ExistingModel {
+  id: string;
+  ticker: string;
+  companyName: string;
+  updatedAt: string;
+}
+
 export default function NewModelPage() {
+  // useSearchParams needs a Suspense boundary in a prerendered route.
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-gray-50" />}>
+      <NewModelContent />
+    </Suspense>
+  );
+}
+
+function NewModelContent() {
   const router = useRouter();
-  const [query, setQuery] = useState("");
+  const searchParams = useSearchParams();
+
+  // Deep link from BOE Analytics (improvement #3): /model/new?ticker=AAPL[&build=1].
+  // Read at initialisation rather than in an effect so there is no cascading render.
+  const deepLinkTicker = (searchParams.get("ticker") ?? "").trim().toUpperCase();
+
+  const [mode, setMode] = useState<"single" | "bulk">("single");
+  const [query, setQuery] = useState(deepLinkTicker);
   const [suggestions, setSuggestions] = useState<{ symbol: string; name: string }[]>([]);
-  const [selectedTicker, setSelectedTicker] = useState("");
+  const [selectedTicker, setSelectedTicker] = useState(deepLinkTicker);
   const [showDrop, setShowDrop] = useState(false);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [notices, setNotices] = useState<string[]>([]);
+  const [pendingModelId, setPendingModelId] = useState<string | null>(null);
+  const [existing, setExisting] = useState<ExistingModel[]>([]);
+  const [bulkInput, setBulkInput] = useState("");
+  const [bulkResults, setBulkResults] = useState<BuildResult[]>([]);
+  const [overrideDuplicate, setOverrideDuplicate] = useState(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const autoBuiltRef = useRef(false);
+
+  // Existing coverage, for the duplicate-ticker warning (improvement #7).
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/model");
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && Array.isArray(data)) setExisting(data as ExistingModel[]);
+      } catch { /* duplicate warning is advisory; ignore failures */ }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (query.length < 2) { setSuggestions([]); setShowDrop(false); return; }
@@ -124,116 +145,438 @@ export default function NewModelPage() {
     setQuery(`${sym} — ${name}`);
     setSelectedTicker(sym);
     setShowDrop(false);
+    setOverrideDuplicate(false);
   }
 
-  async function buildModel() {
-    // Resolve ticker: use selected, or local map, or treat input as direct ticker
-    let sym = selectedTicker;
-    if (!sym) {
-      const resolved = resolveInput(query);
-      sym = resolved ?? query.trim().toUpperCase().split(/[\s—]+/)[0];
-    }
-    if (!sym) return;
+  function resolveTicker(): string {
+    if (selectedTicker) return selectedTicker;
+    const resolved = resolveInput(query);
+    return resolved ?? query.trim().toUpperCase().split(/[\s—]+/)[0];
+  }
 
-    setLoading(true);
-    setError("");
-    setStatus("Loading financials...");
+  const duplicates = (() => {
+    const sym = resolveTicker();
+    if (!sym) return [];
+    return existing.filter((m) => m.ticker.toUpperCase() === sym.toUpperCase());
+  })();
 
+  /**
+   * Builds one model end to end: load filings → derive grounded baseline → adjust with
+   * AI → reconcile → validate → save. Returns what happened rather than navigating, so
+   * the bulk path can run it repeatedly.
+   */
+  const buildOne = useCallback(async (
+    sym: string,
+    onStatus?: (s: string) => void,
+  ): Promise<BuildResult> => {
+    const runNotices: string[] = [];
+
+    onStatus?.(`Loading financials for ${sym}...`);
     const finRes = await fetch(`/api/financials?action=load&ticker=${sym}`);
     const finText = await finRes.text();
-    if (!finText) { setError("Empty response from server"); setLoading(false); setStatus(""); return; }
+    if (!finText) return { ticker: sym, error: "Empty response from server", notices: runNotices };
+
     let fin: Record<string, unknown>;
-    try { fin = JSON.parse(finText); } catch { setError(`Invalid response: ${finText.slice(0, 200)}`); setLoading(false); setStatus(""); return; }
-    if (fin.error) { setError(`Could not load financials: ${fin.error}`); setLoading(false); setStatus(""); return; }
+    try { fin = JSON.parse(finText); }
+    catch { return { ticker: sym, error: `Invalid response: ${finText.slice(0, 200)}`, notices: runNotices }; }
+    if (fin.error) return { ticker: sym, error: `Could not load financials: ${fin.error}`, notices: runNotices };
 
     // Drop unreported fiscal years (FMP can return an empty upcoming FY row)
-    fin.periods = (fin.periods as { revenue: number }[]).filter((p) => p.revenue > 0);
+    const periods = (fin.periods as FinancialPeriod[] | undefined ?? []).filter((p) => p.revenue > 0);
 
-    setStatus("Generating AI assumptions...");
-    const aiRaw = await fetch("/api/assumptions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    // Without reported financials nothing can be grounded, and a model built on
+    // generic constants is a template rather than a valuation. Refuse rather than
+    // emit something that will be read as a rating.
+    if (periods.length === 0) {
+      return {
         ticker: sym,
-        companyName: (fin.profile as Record<string, unknown>)?.companyName ?? sym,
-        sector: (fin.profile as Record<string, unknown>)?.sector ?? "Unknown",
-        industry: (fin.profile as Record<string, unknown>)?.industry ?? "Unknown",
-        historicalPeriods: fin.periods,
-      }),
-    });
-    const aiRes = aiRaw.ok ? await aiRaw.json() : {};
+        error: `No reported financials available for ${sym}. A DCF cannot be grounded without ` +
+               `them — check the ticker, or load the filings on BOE Analytics first.`,
+        notices: runNotices,
+      };
+    }
 
-    const assumptions: DCFAssumptions = {
-      ...DEFAULT_ASSUMPTIONS,
-      ...aiRes.assumptions,
+    // ── Grounded baseline, computed before the AI is consulted ──────────────
+    // This is the model's floor: every assumption traceable to reported actuals.
+    const profile = fin.profile as Record<string, unknown> | undefined;
+    const marketCapUsd = (profile?.marketCap ?? profile?.mktCap) as number | undefined;
+    const companyName = (profile?.companyName as string) ?? sym;
+    const baseline = deriveBaselineAssumptions(periods, { marketCapUsd });
+    const facts = {
       netDebt: (fin.netDebt as number) / 1e6,
       sharesOutstanding: fin.sharesOutstanding as number,
     };
 
-    setStatus("Saving model...");
+    onStatus?.(`Generating AI assumptions for ${sym}...`);
+    let assumptions: DCFAssumptions = { ...baseline.assumptions, ...facts };
+    let provenance: AssumptionProvenance = "derived";
+    let sources: DCFModel["assumptionSources"] = [];
+    let narrative = "";
+
+    try {
+      const aiRaw = await fetch("/api/assumptions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ticker: sym,
+          companyName,
+          sector: (profile?.sector as string) ?? "Unknown",
+          industry: (profile?.industry as string) ?? "Unknown",
+          historicalPeriods: periods,
+          marketCapUsd,
+        }),
+      });
+
+      if (!aiRaw.ok) {
+        // Never swallow this. A failed assumption call used to leave the model on
+        // generic constants with no indication anything had gone wrong.
+        const detail = await aiRaw.text().catch(() => "");
+        let reason = `HTTP ${aiRaw.status}`;
+        try {
+          const parsed = JSON.parse(detail) as { error?: string };
+          if (parsed.error) reason = parsed.error;
+        } catch { if (detail) reason = detail.slice(0, 160); }
+        runNotices.push(
+          `AI assumption service unavailable (${reason}). Model built from reported ` +
+          `financials only — forward-looking adjustments and narrative are missing.`,
+        );
+      } else {
+        const aiRes = await aiRaw.json() as {
+          assumptions?: Partial<DCFAssumptions>;
+          sources?: DCFModel["assumptionSources"];
+          narrative?: string;
+          rejected?: string[];
+        };
+        const reconciled = reconcileWithBaseline(
+          { ...baseline.assumptions, ...facts },
+          aiRes.assumptions,
+          periods,
+        );
+        assumptions = { ...reconciled.assumptions, ...facts };
+        provenance = "ai-adjusted";
+        sources = aiRes.sources ?? [];
+        narrative = aiRes.narrative ?? "";
+
+        const rejected = [...(aiRes.rejected ?? []), ...reconciled.rejected];
+        if (rejected.length > 0) {
+          runNotices.push(
+            `${rejected.length} AI assumption(s) were rejected as inconsistent with ` +
+            `reported financials and reverted to the derived baseline: ${rejected.join(", ")}.`,
+          );
+        }
+      }
+    } catch (err) {
+      runNotices.push(
+        `AI assumption service could not be reached (${err instanceof Error ? err.message : "network error"}). ` +
+        `Model built from reported financials only.`,
+      );
+    }
+
+    // ── Validate before persisting ──────────────────────────────────────────
+    const warnings = validateAssumptions(assumptions, periods);
+    for (const w of warnings.filter((x) => x.severity === "critical")) {
+      runNotices.push(`${w.label}: ${w.message}`);
+    }
+
+    onStatus?.(`Saving ${sym}...`);
     const model: Partial<DCFModel> = {
       ticker: sym,
-      companyName: (fin.profile as Record<string, unknown>)?.companyName as string ?? sym,
-      currency: (fin.profile as Record<string, unknown>)?.currency as string ?? "USD",
-      currentPrice: (fin.profile as Record<string, unknown>)?.price as number ?? 0,
-      historicalPeriods: fin.periods as DCFModel["historicalPeriods"],
+      companyName,
+      currency: (profile?.currency as string) ?? "USD",
+      currentPrice: (profile?.price as number) ?? 0,
+      historicalPeriods: periods,
       assumptions,
-      assumptionSources: aiRes.sources ?? [],
-      aiNarrative: aiRes.narrative ?? "",
+      assumptionSources: sources,
+      aiNarrative: narrative,
       activeScenario: "base",
+      assumptionProvenance: provenance,
+      ungroundedFields: baseline.ungrounded,
     };
 
     const save = await fetch("/api/model", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(model),
-    }).then((r) => r.json());
+    }).then((r) => r.json()) as { id?: string; error?: string };
 
-    router.push(`/model/${save.id}`);
+    if (!save.id) {
+      return { ticker: sym, error: save.error ?? "Could not save model", notices: runNotices };
+    }
+    return { ticker: sym, id: save.id, companyName, notices: runNotices };
+  }, []);
+
+  const buildModel = useCallback(async (tickerOverride?: string) => {
+    const sym = tickerOverride ?? resolveTicker();
+    if (!sym) return;
+
+    setLoading(true);
+    setError("");
+    setNotices([]);
+    setPendingModelId(null);
+
+    const result = await buildOne(sym, setStatus);
+
+    setStatus("");
+    setLoading(false);
+
+    if (result.error) { setError(result.error); return; }
+
+    // Surface degradations before navigating away, so they are not missed.
+    if (result.notices.length > 0) {
+      setNotices(result.notices);
+      setPendingModelId(result.id ?? null);
+      return;
+    }
+    router.push(`/model/${result.id}`);
+    // resolveTicker reads state; buildOne and router are stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buildOne, router, selectedTicker, query]);
+
+  /** Bulk build for a whole coverage list (improvement #4). */
+  async function buildBulk() {
+    const tickers = Array.from(new Set(
+      bulkInput
+        .split(/[\s,;\n]+/)
+        .map((t) => t.trim().toUpperCase())
+        .filter(Boolean),
+    ));
+    if (tickers.length === 0) return;
+
+    setLoading(true);
+    setError("");
+    setBulkResults([]);
+
+    const done: BuildResult[] = [];
+    for (let i = 0; i < tickers.length; i++) {
+      const sym = tickers[i];
+      setStatus(`Building ${i + 1} of ${tickers.length} — ${sym}...`);
+      try {
+        const result = await buildOne(sym);
+        done.push(result);
+      } catch (err) {
+        done.push({
+          ticker: sym,
+          error: err instanceof Error ? err.message : "Unexpected failure",
+          notices: [],
+        });
+      }
+      // Show progress as it completes rather than only at the end.
+      setBulkResults([...done]);
+    }
+
+    setStatus("");
+    setLoading(false);
   }
+
+  // With ?build=1 the deep link builds immediately, so Analytics can hand off in one
+  // click. Guarded by a ref because this must fire once, not on every param change.
+  // Deferred to a task so the prefilled page commits before the build starts updating
+  // state — otherwise the first render is a cascading one.
+  useEffect(() => {
+    if (!deepLinkTicker || autoBuiltRef.current) return;
+    if (searchParams.get("build") !== "1") return;
+    autoBuiltRef.current = true;
+    const t = setTimeout(() => { void buildModel(deepLinkTicker); }, 0);
+    return () => clearTimeout(t);
+  }, [deepLinkTicker, searchParams, buildModel]);
+
+  const bulkOk = bulkResults.filter((r) => r.id).length;
+  const bulkFailed = bulkResults.filter((r) => r.error).length;
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <nav className="bg-white border-b border-gray-200 px-6 py-4">
+      <nav className="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between">
         <span className="text-xl font-bold text-blue-700">BOE DCF</span>
+        <Link href="/dashboard" className="text-sm text-gray-500 hover:text-gray-800">
+          Coverage Universe
+        </Link>
       </nav>
 
       <main className="max-w-2xl mx-auto px-6 py-16 text-center">
         <h1 className="text-3xl font-bold text-gray-900 mb-2">New DCF Model</h1>
-        <p className="text-gray-500 mb-10">
-          Search by company name or ticker symbol.
+        <p className="text-gray-500 mb-6">
+          {mode === "single"
+            ? "Search by company name or ticker symbol."
+            : "Paste a coverage list — one ticker per line, or comma separated."}
         </p>
 
+        {/* Mode toggle */}
+        <div className="inline-flex items-center border border-gray-200 rounded-lg overflow-hidden mb-8">
+          {(["single", "bulk"] as const).map((m) => (
+            <button
+              key={m}
+              onClick={() => { setMode(m); setError(""); setNotices([]); setBulkResults([]); }}
+              disabled={loading}
+              className={`px-4 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                mode === m ? "bg-[#0f2744] text-white" : "bg-white text-gray-600 hover:bg-gray-50"
+              }`}
+            >
+              {m === "single" ? "Single Model" : "Bulk Create"}
+            </button>
+          ))}
+        </div>
+
         <div className="flex flex-col items-center gap-6">
-          <div className="w-full max-w-md relative">
-            <Input
-              label="Company Name or Ticker"
-              placeholder="Apple, Tesla, MSFT, GOOGL..."
-              value={query}
-              onChange={(e) => { setQuery(e.target.value); setSelectedTicker(""); setError(""); }}
-              onKeyDown={(e) => { if (e.key === "Enter" && !loading) { setShowDrop(false); buildModel(); } if (e.key === "Escape") setShowDrop(false); }}
-              onFocus={() => suggestions.length > 0 && setShowDrop(true)}
-              onBlur={() => setTimeout(() => setShowDrop(false), 150)}
-            />
-            {showDrop && suggestions.length > 0 && (
-              <ul className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-md shadow-lg max-h-64 overflow-y-auto">
-                {suggestions.map((s) => (
-                  <li
-                    key={s.symbol}
-                    className="flex items-center justify-between px-4 py-2.5 cursor-pointer hover:bg-blue-50 text-sm"
-                    onMouseDown={() => pickSuggestion(s.symbol, s.name)}
+          {mode === "single" ? (
+            <>
+              <div className="w-full max-w-md relative">
+                <Input
+                  label="Company Name or Ticker"
+                  placeholder="Apple, Tesla, MSFT, GOOGL..."
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setSelectedTicker("");
+                    setError("");
+                    setOverrideDuplicate(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !loading && (duplicates.length === 0 || overrideDuplicate)) {
+                      setShowDrop(false); buildModel();
+                    }
+                    if (e.key === "Escape") setShowDrop(false);
+                  }}
+                  onFocus={() => suggestions.length > 0 && setShowDrop(true)}
+                  onBlur={() => setTimeout(() => setShowDrop(false), 150)}
+                />
+                {showDrop && suggestions.length > 0 && (
+                  <ul className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-md shadow-lg max-h-64 overflow-y-auto">
+                    {suggestions.map((s) => (
+                      <li
+                        key={s.symbol}
+                        className="flex items-center justify-between px-4 py-2.5 cursor-pointer hover:bg-blue-50 text-sm"
+                        onMouseDown={() => pickSuggestion(s.symbol, s.name)}
+                      >
+                        <span className="font-mono font-bold text-blue-700 mr-3">{s.symbol}</span>
+                        <span className="text-gray-700 flex-1 text-left">{s.name}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {/* Duplicate-ticker warning (improvement #7) */}
+              {duplicates.length > 0 && !overrideDuplicate && (
+                <div className="w-full max-w-md text-left bg-amber-50 border border-amber-300 rounded-md px-4 py-3">
+                  <p className="text-sm font-semibold text-amber-900">
+                    {duplicates.length === 1
+                      ? `A model already exists for ${duplicates[0].ticker}`
+                      : `${duplicates.length} models already exist for ${duplicates[0].ticker}`}
+                  </p>
+                  <ul className="mt-2 space-y-1">
+                    {duplicates.map((d) => (
+                      <li key={d.id} className="text-xs text-amber-900 flex items-center gap-2">
+                        <Link href={`/model/${d.id}`} className="font-semibold underline">
+                          {d.companyName}
+                        </Link>
+                        <span className="text-amber-700 font-mono">
+                          updated {new Date(d.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit" })}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-xs text-amber-800 mt-2">
+                    Open the existing model to update it, or create a second one if you intend a
+                    separate scenario.
+                  </p>
+                  <Button
+                    onClick={() => setOverrideDuplicate(true)}
+                    size="sm"
+                    variant="secondary"
+                    className="mt-2"
                   >
-                    <span className="font-mono font-bold text-blue-700 mr-3">{s.symbol}</span>
-                    <span className="text-gray-700 flex-1 text-left">{s.name}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+                    Create another anyway
+                  </Button>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="w-full max-w-md text-left">
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                Tickers
+              </label>
+              <textarea
+                value={bulkInput}
+                onChange={(e) => setBulkInput(e.target.value)}
+                placeholder={"AAPL\nMSFT\nGOOGL, AMZN\nNVDA"}
+                rows={6}
+                disabled={loading}
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm font-mono text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-300 disabled:bg-gray-50"
+              />
+              <p className="text-xs text-gray-400 mt-1.5">
+                Built one at a time so a single bad ticker cannot fail the batch. Duplicates in
+                your list are collapsed automatically.
+              </p>
+            </div>
+          )}
 
           {error && (
             <div className="w-full max-w-md text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-4 py-3">
               {error}
+            </div>
+          )}
+
+          {notices.length > 0 && (
+            <div className="w-full max-w-md text-left bg-amber-50 border border-amber-300 rounded-md px-4 py-3">
+              <p className="text-sm font-semibold text-amber-900 mb-2">
+                Model created with reduced confidence
+              </p>
+              <ul className="space-y-1.5">
+                {notices.map((n, i) => (
+                  <li key={i} className="text-xs text-amber-900 leading-relaxed flex gap-2">
+                    <span aria-hidden="true">•</span>
+                    <span>{n}</span>
+                  </li>
+                ))}
+              </ul>
+              {pendingModelId && (
+                <Button
+                  onClick={() => router.push(`/model/${pendingModelId}`)}
+                  size="sm"
+                  className="mt-3"
+                >
+                  Open model anyway →
+                </Button>
+              )}
+            </div>
+          )}
+
+          {/* Bulk results */}
+          {bulkResults.length > 0 && (
+            <div className="w-full max-w-md text-left bg-white border border-gray-200 rounded-lg overflow-hidden">
+              <div className="px-4 py-2.5 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+                <span className="text-xs font-semibold text-gray-700">
+                  {bulkOk} built{bulkFailed > 0 ? `, ${bulkFailed} failed` : ""}
+                </span>
+                {bulkOk > 0 && !loading && (
+                  <Link href="/dashboard" className="text-xs font-semibold text-blue-700 underline">
+                    View Coverage Universe →
+                  </Link>
+                )}
+              </div>
+              <ul className="divide-y divide-gray-100">
+                {bulkResults.map((r) => (
+                  <li key={r.ticker} className="px-4 py-2.5 flex items-start gap-3">
+                    <span className="font-mono font-bold text-xs text-gray-900 w-16 shrink-0">
+                      {r.ticker}
+                    </span>
+                    {r.error ? (
+                      <span className="text-xs text-red-700 flex-1">{r.error}</span>
+                    ) : (
+                      <span className="text-xs flex-1">
+                        <Link href={`/model/${r.id}`} className="text-blue-700 font-semibold underline">
+                          {r.companyName ?? r.ticker}
+                        </Link>
+                        {r.notices.length > 0 && (
+                          <span className="block text-amber-700 mt-0.5">
+                            {r.notices.length} warning{r.notices.length === 1 ? "" : "s"} — open to review
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
@@ -247,15 +590,27 @@ export default function NewModelPage() {
             </div>
           )}
 
-          <Button
-            onClick={buildModel}
-            disabled={!query.trim()}
-            loading={loading}
-            size="lg"
-            className="px-10"
-          >
-            Build Model →
-          </Button>
+          {mode === "single" ? (
+            <Button
+              onClick={() => buildModel()}
+              disabled={!query.trim() || (duplicates.length > 0 && !overrideDuplicate)}
+              loading={loading}
+              size="lg"
+              className="px-10"
+            >
+              Build Model →
+            </Button>
+          ) : (
+            <Button
+              onClick={buildBulk}
+              disabled={!bulkInput.trim()}
+              loading={loading}
+              size="lg"
+              className="px-10"
+            >
+              Build All →
+            </Button>
+          )}
         </div>
       </main>
     </div>
