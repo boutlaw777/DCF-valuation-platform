@@ -1,6 +1,5 @@
 import type ExcelJS from "exceljs";
 import {
-  headerStyle,
   subheaderStyle,
   labelStyle,
   formulaStyle,
@@ -8,9 +7,6 @@ import {
   HEADER_BG,
   BLACK_FORMULA,
   SENSITIVITY_CENTER,
-  BEAR_BG,
-  BASE_BG,
-  BULL_BG,
 } from "../styles";
 import type { DCFModel } from "@/types/model";
 import { generateFootballFieldPNG } from "../pngChart";

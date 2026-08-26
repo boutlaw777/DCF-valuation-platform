@@ -7,6 +7,7 @@ import { DashboardTable, type DashboardRow } from "@/components/model/DashboardT
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { validateAssumptions, ratingIsTrustworthy } from "@/lib/assumptionValidation";
 import { ratingFromIVPS, upsidePct, detectRatingDrift, isMaterialMove } from "@/lib/rating";
+import { ivpsOf } from "@/lib/valuation";
 import type { DCFAssumptions, FinancialPeriod } from "@/types/model";
 
 export default async function DashboardPage() {
@@ -60,24 +61,11 @@ export default async function DashboardPage() {
         ratingTrusted = false;
       }
 
-      if (a && hist?.length) {
-        let rev = hist[0].revenue / 1e6;
-        const fcfs: number[] = [];
-        const pvFcfs: number[] = [];
-        for (let yr = 1; yr <= a.projectionYears; yr++) {
-          rev *= (1 + a.revenueGrowthBase[yr - 1]);
-          const nopat = rev * a.ebitMarginBase * (1 - a.taxRate);
-          const fcf = nopat + rev * a.depreciationPct - rev * a.capexPct;
-          fcfs.push(fcf);
-          pvFcfs.push(fcf / Math.pow(1 + a.waccBase, yr - 0.5));
-        }
-        if (a.waccBase > a.terminalGrowthRate) {
-          const tv = (fcfs[a.projectionYears - 1] * (1 + a.terminalGrowthRate)) / (a.waccBase - a.terminalGrowthRate);
-          const pvTV = tv / Math.pow(1 + a.waccBase, a.projectionYears);
-          const ev = pvFcfs.reduce((s, v) => s + v, 0) + pvTV;
-          baseIVPS = (ev - a.netDebt - a.minorityInterest) / a.sharesOutstanding;
-        }
-      }
+      // The rating is only as good as the number under it, so the Coverage Universe
+      // runs the same DCF as the model page, the memo and the Excel export. This was
+      // a local copy that omitted the working-capital change and rated names off a
+      // valuation the model page itself did not agree with.
+      baseIVPS = ivpsOf(a, hist, "base") ?? undefined;
     } catch { ratingTrusted = false; }
 
     const upside = upsidePct(baseIVPS, currentPrice) ?? undefined;

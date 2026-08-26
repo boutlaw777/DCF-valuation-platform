@@ -10,6 +10,7 @@ import {
   BLACK_FORMULA,
 } from "../styles";
 import type { DCFModel, AssumptionSource } from "@/types/model";
+import { openingNwc } from "@/lib/projection";
 
 // Returns a map of named cells for cross-sheet formula references
 export interface AssumptionCellMap {
@@ -20,7 +21,10 @@ export interface AssumptionCellMap {
   taxRate: string;
   depPct: string;
   capexPct: string;
-  nwcPct: string;
+  arDays: string;
+  invDays: string;
+  apDays: string;
+  openingNwc: string;
   sharesOut: string;
   netDebt: string;
   minorityInt: string;
@@ -191,13 +195,32 @@ export function buildAssumptionsSheet(
     const src = sources.get(fieldKey);
     addComment(ws, `B${r}`, label, src ? `Source: ${src.source}\n${src.rationale}` : comment ?? label);
     row++;
-    return `B${r - 1}`;
+    // Return the cell we just wrote. This returned `B${r - 1}` — one row too high —
+    // so every cross-sheet reference to a single-value assumption (tax rate, D&A %,
+    // capex %, terminal growth, share count, net debt, minority interest) pointed at
+    // the assumption above it, or at a section header. The exported workbook's live
+    // formulas were wired to the wrong inputs throughout; writeTriple, right beside
+    // it, has always returned `B${r}`.
+    return `B${r}`;
   }
 
   const taxCell = writeSingle("Tax Rate", a.taxRate, pctFmt(1), "taxRate", "Effective corporate tax rate");
   const depCell = writeSingle("D&A as % Revenue", a.depreciationPct, pctFmt(1), "depreciationPct");
   const capexCell = writeSingle("Capex as % Revenue", a.capexPct, pctFmt(1), "capexPct");
-  const nwcCell = writeSingle("Δ NWC as % Revenue Change", a.nwcChangePct, pctFmt(1), "nwcChangePct");
+  // Working capital is modelled on days, exactly as the app engine does. The sheet
+  // used to carry a single "Δ NWC as % of revenue change" driver that nothing in the
+  // app referenced, so the workbook's own FCFF was built on a different working
+  // capital model than the valuation it was exported from.
+  const arDaysCell = writeSingle("A/R Days", a.arDays, "#,##0", "arDays", "Days sales outstanding — drives projected receivables");
+  const invDaysCell = writeSingle("Inventory Days", a.inventoryDays, "#,##0", "inventoryDays", "Days inventory on hand — drives projected inventory");
+  const apDaysCell = writeSingle("A/P Days", a.apDays, "#,##0", "apDays", "Days payable outstanding — drives projected payables");
+  const openingNwcCell = writeSingle(
+    "Opening Net Working Capital ($M)",
+    openingNwc(a, model.historicalPeriods[0]),
+    "#,##0.0",
+    "openingNwc",
+    "A/R + inventory - A/P from the latest reported balance sheet. Year 1's working capital movement is measured against this.",
+  );
   const tgrCell = writeSingle("Terminal Growth Rate", a.terminalGrowthRate, pctFmt(2), "terminalGrowthRate", "Perpetuity growth rate (≤ long-run GDP)");
   const sharesCell = writeSingle("Shares Outstanding (M)", a.sharesOutstanding, "#,##0.0", "sharesOutstanding", "Diluted shares in millions — from latest 10-K");
   const netDebtCell = writeSingle("Net Debt ($M)", a.netDebt, "#,##0.0", "netDebt", "Total debt minus cash — from latest balance sheet");
@@ -211,7 +234,10 @@ export function buildAssumptionsSheet(
     taxRate: taxCell,
     depPct: depCell,
     capexPct: capexCell,
-    nwcPct: nwcCell,
+    arDays: arDaysCell,
+    invDays: invDaysCell,
+    apDays: apDaysCell,
+    openingNwc: openingNwcCell,
     sharesOut: sharesCell,
     netDebt: netDebtCell,
     minorityInt: minIntCell,

@@ -47,13 +47,6 @@ export function buildThreeStatementSheets(
   const histCols = hist.length; // e.g. 5
   const projStartCol = histCols + 2; // +1 for label col, +1 for 1-index
 
-  function projCol(yr: number) {
-    return colLetter(projStartCol + yr - 1);
-  }
-  function histCol(i: number) {
-    // i=0 → most recent, histCols-1 → oldest. Display oldest left.
-    return colLetter(histCols - i + 1);
-  }
 
   // ─── INCOME STATEMENT ───────────────────────────────────────────────────────
   const is = wb.addWorksheet("Income Statement", {
@@ -360,13 +353,22 @@ export function buildThreeStatementSheets(
     cf.getCell(`${colLetter(col)}${cfRow}`).value = hist[i].changeInWorkingCapital / 1e6;
     Object.assign(cf.getCell(`${colLetter(col)}${cfRow}`), inputStyle(currencyFmt(1)));
   }
+  // Δ NWC = NWC(t) - NWC(t-1), with NWC built from the same A/R, inventory and A/P
+  // day counts the app engine uses. Year 1 measures against the opening balance
+  // sheet rather than a days-based restatement of the last reported year, again
+  // matching the engine. Previously this was (ΔRevenue × a % driver) that nothing in
+  // the app referenced, so the workbook's FCFF did not reconcile to the DCF sheet
+  // sitting beside it.
+  const nwcAt = (c: number) =>
+    `('Income Statement'!${colLetter(c)}${revenueRow}/365*Assumptions!${amap.arDays}` +
+    `+'Income Statement'!${colLetter(c)}${cogsRow}/365*Assumptions!${amap.invDays}` +
+    `-'Income Statement'!${colLetter(c)}${cogsRow}/365*Assumptions!${amap.apDays})`;
+
   for (let yr = 1; yr <= years; yr++) {
     const col = projStartCol + yr - 1;
-    const prevRevAddr = yr === 1
-      ? `'Income Statement'!${colLetter(projStartCol - 1)}${revenueRow}`
-      : `'Income Statement'!${colLetter(projStartCol + yr - 2)}${revenueRow}`;
+    const prior = yr === 1 ? `Assumptions!${amap.openingNwc}` : nwcAt(col - 1);
     cf.getCell(`${colLetter(col)}${cfRow}`).value = {
-      formula: `=('Income Statement'!${colLetter(col)}${revenueRow}-${prevRevAddr})*Assumptions!${amap.nwcPct}`,
+      formula: `=${nwcAt(col)}-${prior}`,
     };
     Object.assign(cf.getCell(`${colLetter(col)}${cfRow}`), formulaStyle(currencyFmt(1)));
   }

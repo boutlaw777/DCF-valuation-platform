@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { notFound, userOwnsModel } from "@/lib/authz";
 
 // GET /api/versions?modelId=xxx  — list all versions for a model
 export async function GET(req: Request) {
@@ -10,6 +11,8 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const modelId = searchParams.get("modelId");
   if (!modelId) return NextResponse.json({ error: "modelId required" }, { status: 400 });
+  // Being signed in is not the same as owning this model.
+  if (!(await userOwnsModel(modelId, session.user.id))) return notFound();
 
   const versions = await prisma.modelVersion.findMany({
     where: { modelId },
@@ -42,6 +45,8 @@ export async function POST(req: Request) {
     bearIVPS?: number;
     bullIVPS?: number;
   };
+
+  if (!(await userOwnsModel(body.modelId, session.user.id))) return notFound();
 
   // Get next version number
   const last = await prisma.modelVersion.findFirst({

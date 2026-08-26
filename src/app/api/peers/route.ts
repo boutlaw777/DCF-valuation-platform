@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
 
 const FMP_KEY = process.env.FMP_API_KEY ?? "";
 const FMP = "https://financialmodelingprep.com/api";
@@ -25,6 +26,11 @@ async function fetchJson<T>(url: string): Promise<T | null> {
 }
 
 export async function GET(req: NextRequest) {
+  // Every other data route authenticates in the handler rather than relying only on
+  // the proxy redirect. This one proxies a paid upstream API, so it does too.
+  const session = await auth();
+  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
   const ticker = req.nextUrl.searchParams.get("ticker");
   if (!ticker) return NextResponse.json({ error: "ticker required" }, { status: 400 });
 

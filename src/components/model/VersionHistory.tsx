@@ -78,19 +78,22 @@ export function VersionHistory({ model, onRestore, currentBaseIVPS, currentBearI
   const [deleting, setDeleting] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<"versions" | "audit">("versions");
 
+  // Both loaders start the fetch without touching state first. The initial "loading"
+  // state is set at declaration instead, so the mount effect below never calls
+  // setState synchronously — which would queue a cascading render on every mount.
   const loadVersions = useCallback(() => {
-    setLoadingVersions(true);
     fetch(`/api/versions?modelId=${model.id}`)
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : []))
       .then(setVersions)
+      .catch(() => setVersions([]))
       .finally(() => setLoadingVersions(false));
   }, [model.id]);
 
   const loadChanges = useCallback(() => {
-    setLoadingChanges(true);
     fetch(`/api/audit?modelId=${model.id}`)
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : []))
       .then(setChanges)
+      .catch(() => setChanges([]))
       .finally(() => setLoadingChanges(false));
   }, [model.id]);
 

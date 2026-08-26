@@ -352,11 +352,6 @@ export function ChartsTab({ model }: Props) {
     })),
   ];
 
-  // ── CapEx ($B) ────────────────────────────────────────────────────────────
-  const capexPoints: DataPoint[] = [
-    ...hist.map((h) => ({ label: `FY${h.year}A`, value: Math.abs(h.capex) / 1e9, isProjected: false })),
-    ...proj.map((p, i) => ({ label: `FY${baseYear + i + 1}E`, value: Math.abs(p.capex) / 1e3, isProjected: true })),
-  ];
 
   const pct = (v: number) => `${v.toFixed(1)}%`;
   const bil = (v: number) => `$${v.toFixed(1)}B`;

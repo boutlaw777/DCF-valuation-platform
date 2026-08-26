@@ -33,7 +33,6 @@ export function DCFExecutiveSummary({ model, baseIVPS, bearIVPS, bullIVPS }: Pro
   // unavailable, matching the previous behaviour.
   const rec = ratingFromIVPS(baseIVPS, currentPrice) ?? "HOLD";
   const recColors = { BUY: "bg-green-700", SELL: "bg-red-700", HOLD: "bg-amber-600" };
-  const recBorder = { BUY: "border-green-700 text-green-700", SELL: "border-red-700 text-red-700", HOLD: "border-amber-600 text-amber-600" };
   const baseRevGrowth = a.revenueGrowthBase.reduce((s, v) => s + v, 0) / a.revenueGrowthBase.length;
   const hist = model.historicalPeriods;
   const latest = hist[0];

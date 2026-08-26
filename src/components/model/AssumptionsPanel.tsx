@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { fmtPct, fmt } from "@/lib/utils";
 import type { DCFAssumptions, AssumptionSource, FinancialPeriod } from "@/types/model";
 import { ExplainButton } from "./ExplainButton";
 import { FinancialTerm } from "@/components/ui/FinancialTerm";

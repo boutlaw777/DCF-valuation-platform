@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
 
 async function deepSeek(prompt: string, maxTokens = 2000): Promise<string> {
   const res = await fetch("https://api.deepseek.com/chat/completions", {
@@ -19,6 +20,11 @@ async function deepSeek(prompt: string, maxTokens = 2000): Promise<string> {
 }
 
 export async function POST(req: NextRequest) {
+  // Every other data route authenticates in the handler rather than relying only on
+  // the proxy redirect. This one proxies a paid upstream API, so it does too.
+  const session = await auth();
+  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
   const body = await req.json() as Record<string, unknown>;
   const { mode } = body as { mode: string };
 

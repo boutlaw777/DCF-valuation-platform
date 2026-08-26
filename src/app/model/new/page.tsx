@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useRef, useCallback, Suspense } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
@@ -56,6 +56,11 @@ interface BuildResult {
   notices: string[];
 }
 
+interface Suggestion {
+  symbol: string;
+  name: string;
+}
+
 interface ExistingModel {
   id: string;
   ticker: string;
@@ -82,9 +87,12 @@ function NewModelContent() {
 
   const [mode, setMode] = useState<"single" | "bulk">("single");
   const [query, setQuery] = useState(deepLinkTicker);
-  const [suggestions, setSuggestions] = useState<{ symbol: string; name: string }[]>([]);
+  // Remote results are stamped with the query they answered, so a stale response
+  // never gets shown against newer input — and so nothing has to be cleared from an
+  // effect, which is what made this a cascading render.
+  const [remote, setRemote] = useState<{ query: string; items: Suggestion[] }>({ query: "", items: [] });
   const [selectedTicker, setSelectedTicker] = useState(deepLinkTicker);
-  const [showDrop, setShowDrop] = useState(false);
+  const [dropOpen, setDropOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -94,7 +102,7 @@ function NewModelContent() {
   const [bulkInput, setBulkInput] = useState("");
   const [bulkResults, setBulkResults] = useState<BuildResult[]>([]);
   const [overrideDuplicate, setOverrideDuplicate] = useState(false);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const [bulkDecision, setBulkDecision] = useState<"skip" | "all" | null>(null);
   const autoBuiltRef = useRef(false);
 
   // Existing coverage, for the duplicate-ticker warning (improvement #7).
@@ -111,40 +119,52 @@ function NewModelContent() {
     return () => { cancelled = true; };
   }, []);
 
-  useEffect(() => {
-    if (query.length < 2) { setSuggestions([]); setShowDrop(false); return; }
-
-    // First: instant local lookup
+  // The local lookup is derived state, not synchronised state — computing it during
+  // render is both simpler and correct. It previously lived in an effect that called
+  // setState synchronously on every keystroke, queueing a second render each time.
+  const localSuggestions = useMemo<Suggestion[]>(() => {
     const lower = query.trim().toLowerCase();
-    const local: { symbol: string; name: string }[] = [];
-    for (const [name, sym] of Object.entries(NAME_MAP)) {
-      if (name.includes(lower) || sym.toLowerCase().includes(lower)) {
-        local.push({ symbol: sym, name: name.replace(/\b\w/g, (c) => c.toUpperCase()) });
-      }
-    }
+    if (lower.length < 2) return [];
     const seen = new Set<string>();
-    const deduped = local.filter((s) => { if (seen.has(s.symbol)) return false; seen.add(s.symbol); return true; });
-    if (deduped.length > 0) { setSuggestions(deduped.slice(0, 8)); setShowDrop(true); }
+    const out: Suggestion[] = [];
+    for (const [name, sym] of Object.entries(NAME_MAP)) {
+      if (!name.includes(lower) && !sym.toLowerCase().includes(lower)) continue;
+      if (seen.has(sym)) continue;
+      seen.add(sym);
+      out.push({ symbol: sym, name: name.replace(/\b\w/g, (c) => c.toUpperCase()) });
+    }
+    return out.slice(0, 8);
+  }, [query]);
 
-    // Then: try FMP search in background
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(async () => {
+  // FMP results win when they answer the current query; the local list covers the
+  // gap before they land, and whenever search is unavailable.
+  const suggestions = remote.query === query && remote.items.length > 0
+    ? remote.items
+    : localSuggestions;
+  const showDrop = dropOpen && suggestions.length > 0;
+
+  useEffect(() => {
+    if (query.trim().length < 2) return;
+    const timer = setTimeout(async () => {
       try {
         const res = await fetch(`/api/financials?action=search&q=${encodeURIComponent(query)}`);
         if (!res.ok) return;
         const data = await res.json();
         if (Array.isArray(data) && data.length > 0) {
-          setSuggestions(data.slice(0, 8).map((d: CompanySearchResult) => ({ symbol: d.symbol, name: d.name })));
-          setShowDrop(true);
+          setRemote({
+            query,
+            items: data.slice(0, 8).map((d: CompanySearchResult) => ({ symbol: d.symbol, name: d.name })),
+          });
         }
       } catch { /* FMP search unavailable, local results already shown */ }
     }, 400);
+    return () => clearTimeout(timer);
   }, [query]);
 
   function pickSuggestion(sym: string, name: string) {
     setQuery(`${sym} — ${name}`);
     setSelectedTicker(sym);
-    setShowDrop(false);
+    setDropOpen(false);
     setOverrideDuplicate(false);
   }
 
@@ -153,6 +173,29 @@ function NewModelContent() {
     const resolved = resolveInput(query);
     return resolved ?? query.trim().toUpperCase().split(/[\s—]+/)[0];
   }
+
+  /** Tickers parsed from the bulk box, de-duplicated within the list itself. */
+  const bulkTickers = useMemo(
+    () => Array.from(new Set(
+      bulkInput.split(/[\s,;\n]+/).map((t) => t.trim().toUpperCase()).filter(Boolean),
+    )),
+    [bulkInput],
+  );
+
+  const existingTickers = useMemo(
+    () => new Set(existing.map((m) => m.ticker.toUpperCase())),
+    [existing],
+  );
+
+  /**
+   * Bulk names that already have a model (improvement #7 applied to improvement #4).
+   * Bulk create previously de-duplicated only *within* the pasted list, so pasting a
+   * coverage list twice silently produced a second model for every name.
+   */
+  const bulkDuplicates = useMemo(
+    () => bulkTickers.filter((t) => existingTickers.has(t)),
+    [bulkTickers, existingTickers],
+  );
 
   const duplicates = (() => {
     const sym = resolveTicker();
@@ -334,13 +377,18 @@ function NewModelContent() {
 
   /** Bulk build for a whole coverage list (improvement #4). */
   async function buildBulk() {
-    const tickers = Array.from(new Set(
-      bulkInput
-        .split(/[\s,;\n]+/)
-        .map((t) => t.trim().toUpperCase())
-        .filter(Boolean),
-    ));
-    if (tickers.length === 0) return;
+    const tickers = bulkDecision === "skip"
+      ? bulkTickers.filter((t) => !existingTickers.has(t))
+      : bulkTickers;
+
+    if (tickers.length === 0) {
+      setError(
+        bulkTickers.length > 0
+          ? "Every ticker in that list already has a model, so there is nothing to build."
+          : "",
+      );
+      return;
+    }
 
     setLoading(true);
     setError("");
@@ -405,7 +453,7 @@ function NewModelContent() {
           {(["single", "bulk"] as const).map((m) => (
             <button
               key={m}
-              onClick={() => { setMode(m); setError(""); setNotices([]); setBulkResults([]); }}
+              onClick={() => { setMode(m); setError(""); setNotices([]); setBulkResults([]); setBulkDecision(null); }}
               disabled={loading}
               className={`px-4 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
                 mode === m ? "bg-[#0f2744] text-white" : "bg-white text-gray-600 hover:bg-gray-50"
@@ -429,15 +477,16 @@ function NewModelContent() {
                     setSelectedTicker("");
                     setError("");
                     setOverrideDuplicate(false);
+                    setDropOpen(true);
                   }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !loading && (duplicates.length === 0 || overrideDuplicate)) {
-                      setShowDrop(false); buildModel();
+                      setDropOpen(false); buildModel();
                     }
-                    if (e.key === "Escape") setShowDrop(false);
+                    if (e.key === "Escape") setDropOpen(false);
                   }}
-                  onFocus={() => suggestions.length > 0 && setShowDrop(true)}
-                  onBlur={() => setTimeout(() => setShowDrop(false), 150)}
+                  onFocus={() => setDropOpen(true)}
+                  onBlur={() => setTimeout(() => setDropOpen(false), 150)}
                 />
                 {showDrop && suggestions.length > 0 && (
                   <ul className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-md shadow-lg max-h-64 overflow-y-auto">
@@ -497,7 +546,7 @@ function NewModelContent() {
               </label>
               <textarea
                 value={bulkInput}
-                onChange={(e) => setBulkInput(e.target.value)}
+                onChange={(e) => { setBulkInput(e.target.value); setBulkDecision(null); setError(""); }}
                 placeholder={"AAPL\nMSFT\nGOOGL, AMZN\nNVDA"}
                 rows={6}
                 disabled={loading}
@@ -507,6 +556,44 @@ function NewModelContent() {
                 Built one at a time so a single bad ticker cannot fail the batch. Duplicates in
                 your list are collapsed automatically.
               </p>
+
+              {bulkDuplicates.length > 0 && !bulkDecision && (
+                <div className="mt-3 bg-amber-50 border border-amber-300 rounded-md px-4 py-3">
+                  <p className="text-sm font-semibold text-amber-900">
+                    {bulkDuplicates.length} of {bulkTickers.length} already have a model
+                  </p>
+                  <p className="text-xs text-amber-900 mt-1 font-mono break-words">
+                    {bulkDuplicates.join(", ")}
+                  </p>
+                  <p className="text-xs text-amber-800 mt-2">
+                    Building again creates a second model for each — legitimate for a separate
+                    scenario, but rarely what you want from a pasted coverage list.
+                  </p>
+                  <div className="flex items-center gap-2 mt-2 flex-wrap">
+                    <Button onClick={() => setBulkDecision("skip")} size="sm">
+                      Skip these, build the other {bulkTickers.length - bulkDuplicates.length}
+                    </Button>
+                    <Button onClick={() => setBulkDecision("all")} size="sm" variant="secondary">
+                      Build all {bulkTickers.length} anyway
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {bulkDuplicates.length > 0 && bulkDecision && (
+                <p className="text-xs text-gray-500 mt-2">
+                  {bulkDecision === "skip"
+                    ? `Skipping ${bulkDuplicates.length} already covered — building ${bulkTickers.length - bulkDuplicates.length}.`
+                    : `Building all ${bulkTickers.length}, including ${bulkDuplicates.length} that already have a model.`}
+                  {" "}
+                  <button
+                    onClick={() => setBulkDecision(null)}
+                    className="underline font-semibold"
+                  >
+                    Change
+                  </button>
+                </p>
+              )}
             </div>
           )}
 
@@ -603,7 +690,7 @@ function NewModelContent() {
           ) : (
             <Button
               onClick={buildBulk}
-              disabled={!bulkInput.trim()}
+              disabled={!bulkInput.trim() || (bulkDuplicates.length > 0 && !bulkDecision)}
               loading={loading}
               size="lg"
               className="px-10"

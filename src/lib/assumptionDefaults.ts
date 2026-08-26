@@ -126,12 +126,6 @@ function fadePath(startGrowth: number, terminalRate: number): number[] {
   return path;
 }
 
-function toTuple5(xs: number[]): [number, number, number, number, number] {
-  const p = [...xs];
-  while (p.length < 5) p.push(p[p.length - 1] ?? 0);
-  return [p[0], p[1], p[2], p[3], p[4]];
-}
-
 /**
  * Cost of capital from the company's own capital structure.
  *
@@ -194,7 +188,6 @@ export function deriveWacc(
  * must mark it `provenance: "template"` so the UI can withhold a rating.
  */
 export const TEMPLATE_ASSUMPTIONS: DCFAssumptions = {
-  revenueGrowthRates: [0, 0, 0, 0, 0],
   revenueGrowthBear: [0.02, 0.02, 0.02, 0.02, 0.02],
   revenueGrowthBase: [0.05, 0.05, 0.05, 0.04, 0.04],
   revenueGrowthBull: [0.1, 0.09, 0.08, 0.07, 0.06],
@@ -204,7 +197,6 @@ export const TEMPLATE_ASSUMPTIONS: DCFAssumptions = {
   taxRate: 0.21,
   depreciationPct: 0.04,
   capexPct: 0.05,
-  nwcChangePct: 0.03,
   terminalGrowthRate: 0.025,
   waccBear: 0.11,
   waccBase: 0.09,
@@ -305,7 +297,6 @@ export function deriveBaselineAssumptions(
     ...TEMPLATE_ASSUMPTIONS,
     ...drivers,
 
-    revenueGrowthRates: toTuple5(basePath),
     revenueGrowthBase: basePath,
     revenueGrowthBear: bearPath,
     revenueGrowthBull: bullPath,
@@ -339,6 +330,33 @@ export function deriveBaselineAssumptions(
  */
 const AI_MARGIN_REJECT_RELATIVE = 0.40;
 const AI_MARGIN_REJECT_ABSOLUTE = 0.05; // 500bps
+
+/**
+ * Assumptions that are *reported facts*, not forward-looking judgements.
+ *
+ * The AI is asked for a view on the future. It is not entitled to restate the balance
+ * sheet it was shown. Only four of these were previously pinned, so a hallucinated
+ * opening balance could pass straight through: it broke the projected balance-sheet
+ * tie, and a fabricated non-zero `openingDebt` could satisfy the zero-debt validation
+ * check on a company whose real filings the check was meant to compare against.
+ *
+ * These are always taken from the filings-derived baseline, and any AI attempt to
+ * change one is reported as a rejection rather than silently dropped.
+ */
+const REPORTED_FACTS = [
+  "sharesOutstanding",
+  "netDebt",
+  "currentDebtPct",
+  "openingCash",
+  "openingAR",
+  "openingInventory",
+  "openingAP",
+  "openingDebt",
+  "openingPPE",
+  "openingEquity",
+  "openingOtherAssets",
+  "openingOtherLiabilities",
+] as const;
 
 export interface ReconcileResult {
   assumptions: DCFAssumptions;
@@ -402,10 +420,19 @@ export function reconcileWithBaseline(
     (merged as unknown as Record<string, unknown>)[key] = value;
   }
 
-  // Shares outstanding and net debt are facts, not opinions — never let the AI set them.
-  merged.sharesOutstanding = baseline.sharesOutstanding;
-  merged.netDebt = baseline.netDebt;
-  merged.currentDebtPct = baseline.currentDebtPct;
+  // Reported facts always win, and a discarded AI value is named rather than dropped.
+  const proposedRaw = proposed as Record<string, unknown>;
+  const mergedRaw = merged as unknown as Record<string, unknown>;
+  const baselineRaw = baseline as unknown as Record<string, unknown>;
+  for (const key of REPORTED_FACTS) {
+    const want = proposedRaw[key];
+    const truth = baselineRaw[key];
+    if (typeof want === "number" && Number.isFinite(want)
+        && typeof truth === "number" && Math.abs(want - truth) > 1e-9) {
+      rejected.push(`${key} (reported balance-sheet fact — AI value discarded)`);
+    }
+    mergedRaw[key] = truth;
+  }
   merged.projectionYears = PROJECTION_YEARS;
 
   return { assumptions: merged, rejected };

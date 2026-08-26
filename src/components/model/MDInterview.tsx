@@ -3,31 +3,15 @@ import { useState, useMemo } from "react";
 import type { DCFModel } from "@/types/model";
 import { FinancialTerm } from "@/components/ui/FinancialTerm";
 import { FeatureHelp } from "@/components/ui/FeatureHelp";
+import { modelIVPS } from "@/lib/valuation";
 
+/**
+ * Intrinsic value per share, from the one DCF in lib/projection via lib/valuation.
+ * This used to be a local copy of the model that omitted the working-capital change
+ * and so disagreed with the Financials tab on the same saved model.
+ */
 function calcIVPS(model: DCFModel, scenario: "bear" | "base" | "bull"): number {
-  const a = model.assumptions;
-  const hist = model.historicalPeriods;
-  if (!hist.length) return 0;
-  const growthKey = `revenueGrowth${scenario.charAt(0).toUpperCase() + scenario.slice(1)}` as keyof typeof a;
-  const ebitMargin = scenario === "bear" ? a.ebitMarginBear : scenario === "bull" ? a.ebitMarginBull : a.ebitMarginBase;
-  const wacc = scenario === "bear" ? a.waccBear : scenario === "bull" ? a.waccBull : a.waccBase;
-  const growthRates = a[growthKey] as number[];
-  let rev = hist[0].revenue / 1e6;
-  const fcfs: number[] = [];
-  const pvFcfs: number[] = [];
-  for (let yr = 1; yr <= a.projectionYears; yr++) {
-    rev *= (1 + growthRates[yr - 1]);
-    const ebit = rev * ebitMargin;
-    const nopat = ebit * (1 - a.taxRate);
-    const fcf = nopat + rev * a.depreciationPct - rev * a.capexPct;
-    fcfs.push(fcf);
-    pvFcfs.push(fcf / Math.pow(1 + wacc, yr - 0.5));
-  }
-  if (wacc <= a.terminalGrowthRate) return 0;
-  const tv = (fcfs[a.projectionYears - 1] * (1 + a.terminalGrowthRate)) / (wacc - a.terminalGrowthRate);
-  const pvTV = tv / Math.pow(1 + wacc, a.projectionYears);
-  const ev = pvFcfs.reduce((s, v) => s + v, 0) + pvTV;
-  return (ev - a.netDebt - a.minorityInterest) / a.sharesOutstanding;
+  return modelIVPS(model, scenario) ?? 0;
 }
 
 interface GradeResult {
@@ -209,7 +193,7 @@ export function MDInterview({ model }: { model: DCFModel }) {
         <div className="space-y-4">
           <div className="bg-gray-900 text-white rounded-xl px-5 py-4">
             <p className="text-xs text-gray-400 uppercase tracking-wide mb-2">Managing Director asks:</p>
-            <p className="text-base font-medium leading-relaxed">"{questions[selectedQ]}"</p>
+            <p className="text-base font-medium leading-relaxed">&ldquo;{questions[selectedQ]}&rdquo;</p>
           </div>
           <div>
             <label className="text-xs text-gray-500 uppercase tracking-wide block mb-2">Your Answer</label>
@@ -255,7 +239,7 @@ export function MDInterview({ model }: { model: DCFModel }) {
 
           {/* Question recap */}
           <div className="bg-gray-100 rounded-xl px-4 py-3 text-sm text-gray-700 italic">
-            "{questions[selectedQ!]}"
+            &ldquo;{questions[selectedQ!]}&rdquo;
           </div>
 
           {/* What they got right */}
@@ -296,7 +280,7 @@ export function MDInterview({ model }: { model: DCFModel }) {
           {gradeResult.followUp && (
             <div className="bg-gray-900 text-white rounded-xl px-5 py-4">
               <p className="text-xs text-gray-400 uppercase tracking-wide mb-1">MD Follow-up:</p>
-              <p className="text-sm font-medium">"{gradeResult.followUp}"</p>
+              <p className="text-sm font-medium">&ldquo;{gradeResult.followUp}&rdquo;</p>
             </div>
           )}
 

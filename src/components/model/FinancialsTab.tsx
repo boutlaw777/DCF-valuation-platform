@@ -6,7 +6,6 @@ import { FinancialTerm } from "@/components/ui/FinancialTerm";
 
 const n = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 0 });
 const pct = (v: number) => `${v.toFixed(1)}%`;
-const ps = (v: number, sh: number) => sh > 0 ? `$${(v / sh).toFixed(2)}` : "—";
 
 function SectionHeader({
   title, subtitle, accentColor, ticker, companyName, sector, section, keyMetrics,
@@ -585,11 +584,11 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
             </thead>
             <tbody>
               {[
-                { label: "AR Days", fn: (p: typeof projected[0]) => a.arDays.toFixed(0), unit: "days", bold: false },
+                { label: "AR Days", fn: (_p: typeof projected[0]) => a.arDays.toFixed(0), unit: "days", bold: false },
                 { label: "Accounts Receivable", fn: (p: typeof projected[0]) => n((p.accountsReceivable ?? 0) / 1e6), unit: "", bold: false },
-                { label: "Inventory Days", fn: (p: typeof projected[0]) => a.inventoryDays.toFixed(0), unit: "days", bold: false },
+                { label: "Inventory Days", fn: (_p: typeof projected[0]) => a.inventoryDays.toFixed(0), unit: "days", bold: false },
                 { label: "Inventory", fn: (p: typeof projected[0]) => n((p.inventory ?? 0) / 1e6), unit: "", bold: false },
-                { label: "AP Days", fn: (p: typeof projected[0]) => a.apDays.toFixed(0), unit: "days", bold: false },
+                { label: "AP Days", fn: (_p: typeof projected[0]) => a.apDays.toFixed(0), unit: "days", bold: false },
                 { label: "Accounts Payable", fn: (p: typeof projected[0]) => n((p.accountsPayable ?? 0) / 1e6), unit: "", bold: false },
                 { label: "Net Working Capital", fn: (p: typeof projected[0]) => n((p.nwc ?? 0) / 1e6), unit: "", bold: true },
                 { label: "Change in NWC (cash impact)", fn: (p: typeof projected[0]) => { const v = (p.nwcChange ?? 0) / 1e6; return (v > 0 ? `(${n(v)})` : n(Math.abs(v))); }, unit: "", bold: false },
@@ -962,7 +961,8 @@ export function FinancialsTab({ model }: { model: DCFModel }) {
                         return <td key={c.year} className={`px-4 py-2.5 text-right font-mono text-sm ${isProj(c) ? "text-blue-600" : "text-gray-700"}`}>{val > 0 && val < 500 ? `${val.toFixed(1)}${suffix}` : "—"}</td>;
                       })}
                       <td className="px-4 py-2.5 bg-green-50 border-l-2 border-green-200 text-right font-mono text-green-700 text-sm font-semibold">
-                        {(() => { const ivpsMultiple = fn({ ...allCols[allCols.length - 1], netIncome: baseIVPS * sh * 1e6 }); return "—"; })()}
+                        {/* per-share column intentionally blank — the multiple it once computed was discarded */}
+                        &mdash;
                       </td>
                     </tr>
                     );
