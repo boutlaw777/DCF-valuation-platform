@@ -1,5 +1,10 @@
 generator client {
   provider = "prisma-client-js"
+  // "native" covers local development. The musl target is what the Alpine
+  // runtime image needs — without it Prisma guesses from the build host, and a
+  // guess that lands on glibc produces an image that starts and then fails
+  // every query.
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
 }
 
 datasource db {

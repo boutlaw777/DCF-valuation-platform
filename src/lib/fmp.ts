@@ -22,18 +22,6 @@ async function fmpFetch<T>(url: string): Promise<T> {
   return res.json();
 }
 
-async function fmpGet<T>(path: string, params: Record<string, string> = {}): Promise<T> {
-  // Try stable API first, fall back to v3
-  try {
-    return await fmpFetch<T>(buildUrl(BASE_STABLE, path, params));
-  } catch (e1) {
-    try {
-      return await fmpFetch<T>(buildUrl(BASE_V3, path, params));
-    } catch {
-      throw e1;
-    }
-  }
-}
 
 export async function searchTicker(query: string): Promise<CompanySearchResult[]> {
   const params = { query, limit: "10" };

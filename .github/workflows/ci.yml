@@ -1,0 +1,75 @@
+name: CI
+
+# Runs on every push and every PR. Deploy (deploy.yml) waits on this workflow
+# succeeding, so a red build never reaches the VPS.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call: # lets deploy.yml reuse this job instead of duplicating it
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Lint, typecheck, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      # A scratch SQLite file. Prisma needs a reachable database for `db push`, and
+      # Next needs one at build time because the client is constructed at module load.
+      DATABASE_URL: "file:./ci.db"
+      # Never a real secret — NextAuth only needs *a* value to initialise during build.
+      AUTH_SECRET: "ci-placeholder-not-a-real-secret"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Apply schema to scratch database
+        run: npx prisma db push --skip-generate
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      # The valuation engine, the assumption guards and the Excel export. These are
+      # the regression net for the numbers the platform puts in front of analysts.
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  image:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+
+      # Build-only on branches and PRs: catches a broken Dockerfile at review
+      # time rather than halfway through a production deploy.
+      - name: App image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,mode=max,scope=app

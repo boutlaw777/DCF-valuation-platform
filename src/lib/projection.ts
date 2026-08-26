@@ -113,12 +113,68 @@ function deriveWACC(a: DCFAssumptions, scenario: "bear" | "base" | "bull"): numb
     : a.waccBase;
 }
 
+/**
+ * Opening net working capital.
+ *
+ * Normally this comes straight from the stored opening balances, which
+ * deriveDriversFromHistory populates from the latest reported balance sheet. Some
+ * models predate that — and the AI assumption service is permitted to return
+ * opening balances — so all three can arrive as zero against a company that plainly
+ * reports receivables, inventory and payables.
+ *
+ * Left unguarded that makes year 1 absorb the company's entire working-capital
+ * balance as a one-off cash outflow, which understates the valuation badly. Fall
+ * back to the reported balance sheet instead, and only when every component is zero
+ * (an all-zero opening set is missing data; a genuinely zero one is not).
+ */
+export function openingNwc(a: DCFAssumptions, latest: FinancialPeriod): number {
+  const parts = [a.openingAR, a.openingInventory, a.openingAP];
+  const usable = parts.every((v) => Number.isFinite(v));
+  if (usable && parts.some((v) => v !== 0)) {
+    return a.openingAR + a.openingInventory - a.openingAP;
+  }
+
+  const reported =
+    ((latest?.accountsReceivable ?? 0) + (latest?.inventory ?? 0) - (latest?.accountsPayable ?? 0)) / 1e6;
+  if (Number.isFinite(reported)) return reported;
+  return usable ? a.openingAR + a.openingInventory - a.openingAP : 0;
+}
+
+/**
+ * Fill any driver that is missing or non-finite from what the filings imply.
+ *
+ * Models saved before a field existed store it as `undefined`, and `undefined`
+ * propagates as NaN through the entire projection — the debt schedule, interest,
+ * net income, the balance sheet, and (once every surface was routed through this
+ * engine) the headline price itself. Real stored models predate the opening
+ * balance-sheet fields entirely, so this is not a hypothetical.
+ *
+ * Falling back to the reported financials is the same rule the baseline uses, so a
+ * legacy model behaves as though it had been derived today — never as NaN, and never
+ * as a silent zero.
+ */
+function resolveAssumptions(a: DCFAssumptions, hist: FinancialPeriod[]): DCFAssumptions {
+  const derived = deriveDriversFromHistory(hist) as Record<string, unknown>;
+  const out = { ...a } as unknown as Record<string, unknown>;
+
+  let patched = false;
+  for (const [key, fallback] of Object.entries(derived)) {
+    const current = out[key];
+    if (typeof current !== "number" || !Number.isFinite(current)) {
+      out[key] = fallback;
+      patched = true;
+    }
+  }
+  return patched ? (out as unknown as DCFAssumptions) : a;
+}
+
 export function projectThreeStatements(
-  a: DCFAssumptions,
+  rawAssumptions: DCFAssumptions,
   hist: FinancialPeriod[],
   scenario: "bear" | "base" | "bull" = "base"
 ): ProjectedYear[] {
   const latest = hist[0];
+  const a = resolveAssumptions(rawAssumptions, hist);
   const growthRates = deriveGrowthRates(a, scenario);
   const ebitMargin = deriveEbitMargin(a, scenario);
   const grossMarginHist = latest.grossProfit / latest.revenue;
@@ -130,7 +186,7 @@ export function projectThreeStatements(
   let prevPPE = a.openingPPE;
   let prevDebt = a.openingDebt;
   let prevCash = a.openingCash;
-  let prevNWC = a.openingAR + a.openingInventory - a.openingAP;
+  let prevNWC = openingNwc(a, latest);
   let prevEquity = a.openingEquity;
 
   for (let i = 0; i < a.projectionYears; i++) {
@@ -152,8 +208,13 @@ export function projectThreeStatements(
     const avgDebt = (prevDebt + closingDebt) / 2;
     const interestExpense = avgDebt * a.interestRate;
 
-    const ebt = Math.max(0, ebit - interestExpense);
-    const taxExpense = ebt * a.taxRate;
+    // Pretax income is allowed to be negative. Flooring it at zero made the bear
+    // case structurally incapable of showing a loss: net income stayed at zero,
+    // equity never eroded and cash never drained — which is the whole thing a bear
+    // case exists to model. Tax is charged only on positive pretax income; no
+    // carry-back benefit is assumed, so a loss year simply pays nothing.
+    const ebt = ebit - interestExpense;
+    const taxExpense = ebt > 0 ? ebt * a.taxRate : 0;
     const netIncome = ebt - taxExpense;
     const eps = a.sharesOutstanding > 0 ? netIncome / a.sharesOutstanding : 0;
 
@@ -174,15 +235,20 @@ export function projectThreeStatements(
     // Investing
     const cfi = -capex;
     // Financing
-    const dividends = netIncome * a.dividendPctNI;
-    const buybacks = netIncome * a.buybackPctNI;
+    // Payout ratios apply to earnings, not to losses. Without this guard a loss year
+    // produced negative dividends and buybacks, i.e. cash flowing *in* from
+    // shareholders, and quietly propped up the balance sheet in the bear case.
+    const dividends = netIncome > 0 ? netIncome * a.dividendPctNI : 0;
+    const buybacks = netIncome > 0 ? netIncome * a.buybackPctNI : 0;
     const cff = newDebt - debtRepayment - dividends - buybacks;
     const netCashChange = cfo + cfi + cff;
     const closingCash = prevCash + netCashChange;
 
     // ── Free Cash Flow (for DCF) ──────────────────────────────────
     // Unlevered FCF = NOPAT + D&A - CapEx - NWC change
-    const nopat = ebit * (1 - a.taxRate);
+    // Consistent with the income statement above: a negative EBIT is carried at full
+    // value rather than being softened by a tax shield the company cannot yet use.
+    const nopat = ebit > 0 ? ebit * (1 - a.taxRate) : ebit;
     const fcf = nopat + da - capex - nwcChange;
     const leveredFCF = cfo - capex;
 
@@ -315,23 +381,47 @@ export function calcDCF(
 // Auto-derive all drivers from historical financial data
 export function deriveDriversFromHistory(hist: FinancialPeriod[]): Partial<DCFAssumptions> {
   const latest = hist[0];
-  const rev = latest.revenue;
-  const cogs = rev - latest.grossProfit;
 
-  // WC Days — average over available history
-  const avgARDays = hist.reduce((s, p) => s + (p.accountsReceivable ?? 0) / (p.revenue / 365), 0) / hist.length;
-  const avgAPDays = hist.reduce((s, p) => s + (p.accountsPayable ?? 0) / ((p.revenue - p.grossProfit) / 365), 0) / hist.length;
-  const avgInvDays = hist.reduce((s, p) => s + (p.inventory ?? 0) / ((p.revenue - p.grossProfit) / 365), 0) / hist.length;
+  // WC Days — averaged only over periods where the denominator is meaningful.
+  //
+  // AP and inventory days divide by COGS, which is zero for a company reporting a
+  // 100% gross margin. One such period turned the whole average into Infinity and
+  // silently dropped the company onto the generic 35/30-day fallbacks.
+  const mean = (xs: number[], fallback: number) =>
+    xs.length > 0 ? xs.reduce((s, v) => s + v, 0) / xs.length : fallback;
+
+  const cogsOf = (p: FinancialPeriod) => p.revenue - p.grossProfit;
+
+  const avgARDays = mean(
+    hist.filter((p) => p.revenue > 0).map((p) => (p.accountsReceivable ?? 0) / (p.revenue / 365)),
+    NaN,
+  );
+  const avgAPDays = mean(
+    hist.filter((p) => cogsOf(p) > 0).map((p) => (p.accountsPayable ?? 0) / (cogsOf(p) / 365)),
+    NaN,
+  );
+  const avgInvDays = mean(
+    hist.filter((p) => cogsOf(p) > 0).map((p) => (p.inventory ?? 0) / (cogsOf(p) / 365)),
+    NaN,
+  );
 
   // CapEx and D&A as % of revenue
-  const avgCapexPct = hist.reduce((s, p) => s + Math.abs(p.capex ?? 0) / p.revenue, 0) / hist.length;
-  const avgDAPct = hist.reduce((s, p) => s + (p.depreciationAmortization ?? 0) / p.revenue, 0) / hist.length;
+  const withRevenue = hist.filter((p) => p.revenue > 0);
+  const avgCapexPct = mean(withRevenue.map((p) => Math.abs(p.capex ?? 0) / p.revenue), NaN);
+  const avgDAPct = mean(withRevenue.map((p) => (p.depreciationAmortization ?? 0) / p.revenue), NaN);
 
-  // Tax rate from history
-  const avgTaxRate = hist.reduce((s, p) => {
-    const pretax = p.ebit - (p.interestExpense ?? 0);
-    return pretax > 0 ? s + (p.taxExpense ?? 0) / pretax : s;
-  }, 0) / hist.length;
+  // Effective tax rate, averaged over the years where one is actually defined.
+  //
+  // This previously summed only the profitable years but still divided by the full
+  // period count, so a company with two loss years in four had its effective rate
+  // halved — 25% became 12.5%. That understates tax, overstates NOPAT, and overstates
+  // every valuation built on it, on exactly the volatile names where it is hardest
+  // to spot.
+  const taxableYears = hist.filter((p) => p.ebit - (p.interestExpense ?? 0) > 0);
+  const avgTaxRate = taxableYears.length > 0
+    ? taxableYears.reduce((s, p) => s + (p.taxExpense ?? 0) / (p.ebit - (p.interestExpense ?? 0)), 0)
+      / taxableYears.length
+    : NaN;
 
   // Interest rate from history
   const latestDebt = (latest.shortTermDebt ?? 0) + (latest.longTermDebt ?? 0);

@@ -72,7 +72,13 @@ ADJUSTMENT to these numbers, not a replacement for them):
 - WACC Bear/Base/Bull: ${(baseline.assumptions.waccBear * 100).toFixed(1)}% / ${(baseline.assumptions.waccBase * 100).toFixed(1)}% / ${(baseline.assumptions.waccBull * 100).toFixed(1)}%
 - Terminal Growth: ${(baseline.assumptions.terminalGrowthRate * 100).toFixed(1)}%
 
-Generate institutional-quality Bear/Base/Bull DCF assumptions. Return ONLY valid JSON:
+Generate institutional-quality Bear/Base/Bull DCF assumptions.
+
+Return ONLY forward-looking judgements. Do NOT return share count, net debt, or any
+opening balance-sheet figure — those are read from the filings and any value you supply
+for them is discarded.
+
+Return ONLY valid JSON:
 {
   "assumptions": {
     "revenueGrowthBear": [number, number, number, number, number],
@@ -89,28 +95,14 @@ Generate institutional-quality Bear/Base/Bull DCF assumptions. Return ONLY valid
     "waccBear": number,
     "waccBase": number,
     "waccBull": number,
-    "projectionYears": 5,
-    "netDebt": number,
-    "sharesOutstanding": number,
-    "minorityInterest": 0,
-    "revenueGrowthRates": [0,0,0,0,0],
     "arDays": number,
     "apDays": number,
     "inventoryDays": number,
-    "openingDebt": number,
     "interestRate": number,
     "debtRepaymentPct": number,
     "newDebtPct": number,
-    "openingPPE": number,
     "dividendPctNI": number,
-    "buybackPctNI": number,
-    "openingCash": number,
-    "openingAR": number,
-    "openingInventory": number,
-    "openingAP": number,
-    "openingOtherAssets": number,
-    "openingOtherLiabilities": number,
-    "openingEquity": number
+    "buybackPctNI": number
   },
   "sources": [
     { "field": "string", "value": number, "source": "string", "rationale": "string" }
@@ -136,7 +128,6 @@ Rules:
 - Narrative must sound like Goldman Sachs equity research, not generic commentary`;
 
   // --- Claude (commented out, using DeepSeek) ---
-  // const { default: Anthropic } = await import("@anthropic-ai/sdk");
   // const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   // const message = await client.messages.create({
   //   model: "claude-opus-4-8",
@@ -146,7 +137,8 @@ Rules:
   // const text = message.content[0].type === "text" ? message.content[0].text : "";
 
   // --- DeepSeek ---
-  console.log("=== AI PROVIDER: DeepSeek | Model: deepseek-chat | Key:", process.env.DEEPSEEK_API_KEY?.slice(0, 8) + "..." + " ===");
+  // Never log any part of the key, even truncated — server logs get shipped around.
+  console.log("=== AI PROVIDER: DeepSeek | Model: deepseek-chat ===");
   const response = await fetch("https://api.deepseek.com/chat/completions", {
     method: "POST",
     headers: {

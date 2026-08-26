@@ -13,6 +13,15 @@
 # testing
 /coverage
 
+# local database — never commit this
+# prisma/dev.db was tracked in this PUBLIC repository until Aug 2026. It holds the
+# User table: email addresses and bcrypt password hashes. Untracking it stops the
+# bleeding; it does NOT remove it from history. See deploy/README.md.
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
 # next.js
 /.next/
 /out/
@@ -32,6 +41,8 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# ...except the template, which documents what the app needs to run.
+!.env.example
 
 # vercel
 .vercel

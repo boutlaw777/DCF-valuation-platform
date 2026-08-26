@@ -32,7 +32,6 @@ export interface FinancialPeriod {
 }
 
 export interface DCFAssumptions {
-  revenueGrowthRates: [number, number, number, number, number];
   revenueGrowthBear: number[];
   revenueGrowthBase: number[];
   revenueGrowthBull: number[];
@@ -42,7 +41,6 @@ export interface DCFAssumptions {
   taxRate: number;
   depreciationPct: number;   // D&A as % of revenue
   capexPct: number;          // CapEx as % of revenue
-  nwcChangePct: number;      // legacy — replaced by WC days below
   terminalGrowthRate: number;
   waccBear: number;
   waccBase: number;

@@ -4,31 +4,15 @@ import type { DCFModel } from "@/types/model";
 import type { PeerMetrics } from "@/app/api/peers/route";
 import { ScenarioDiff } from "./ScenarioDiff";
 import { FinancialTerm } from "@/components/ui/FinancialTerm";
+import { modelIVPS } from "@/lib/valuation";
 
+/**
+ * Intrinsic value per share, from the one DCF in lib/projection via lib/valuation.
+ * This used to be a local copy of the model that omitted the working-capital change
+ * and so disagreed with the Financials tab on the same saved model.
+ */
 function calcIVPS(model: DCFModel, scenario: "bear" | "base" | "bull"): number {
-  const a = model.assumptions;
-  const hist = model.historicalPeriods;
-  if (!hist.length) return 0;
-  const growthKey = `revenueGrowth${scenario.charAt(0).toUpperCase() + scenario.slice(1)}` as keyof typeof a;
-  const ebitMargin = scenario === "bear" ? a.ebitMarginBear : scenario === "bull" ? a.ebitMarginBull : a.ebitMarginBase;
-  const wacc = scenario === "bear" ? a.waccBear : scenario === "bull" ? a.waccBull : a.waccBase;
-  const growthRates = a[growthKey] as number[];
-  let rev = hist[0].revenue / 1e6;
-  const fcfs: number[] = [];
-  const pvFcfs: number[] = [];
-  for (let yr = 1; yr <= a.projectionYears; yr++) {
-    rev *= (1 + growthRates[yr - 1]);
-    const ebit = rev * ebitMargin;
-    const nopat = ebit * (1 - a.taxRate);
-    const fcf = nopat + rev * a.depreciationPct - rev * a.capexPct;
-    fcfs.push(fcf);
-    pvFcfs.push(fcf / Math.pow(1 + wacc, yr - 0.5));
-  }
-  if (wacc <= a.terminalGrowthRate) return 0;
-  const tv = (fcfs[a.projectionYears - 1] * (1 + a.terminalGrowthRate)) / (wacc - a.terminalGrowthRate);
-  const pvTV = tv / Math.pow(1 + wacc, a.projectionYears);
-  const ev = pvFcfs.reduce((s, v) => s + v, 0) + pvTV;
-  return (ev - a.netDebt - a.minorityInterest) / a.sharesOutstanding;
+  return modelIVPS(model, scenario) ?? 0;
 }
 
 function peerMedian(peers: PeerMetrics[], key: keyof PeerMetrics): number | null {
@@ -171,6 +155,28 @@ function ScatterChart({ peers, subjectSymbol, subjectEvEbitda, subjectPE }: {
   );
 }
 
+/**
+ * Sortable peer-table header. Module scope for the same reason as DashboardTable's:
+ * a component defined during render remounts its subtree on every parent render.
+ */
+interface PeerSortState {
+  key: keyof PeerMetrics;
+  asc: boolean;
+  onSort: (k: keyof PeerMetrics) => void;
+}
+
+function SortTh({ label, k, sort }: { label: string; k: keyof PeerMetrics; sort: PeerSortState }) {
+  const active = sort.key === k;
+  return (
+    <th
+      className={`px-3 py-3 text-right font-semibold cursor-pointer select-none hover:text-blue-300 transition-colors ${active ? "text-yellow-300" : ""}`}
+      onClick={() => sort.onSort(k)}
+    >
+      {label} {active ? (sort.asc ? "↑" : "↓") : ""}
+    </th>
+  );
+}
+
 export function ValuationComps({ model }: { model: DCFModel }) {
   const a = model.assumptions;
   const hist = model.historicalPeriods;
@@ -252,15 +258,7 @@ export function ValuationComps({ model }: { model: DCFModel }) {
     else { setSortKey(k); setSortAsc(true); }
   }
 
-  function SortTh({ label, k }: { label: string; k: keyof PeerMetrics }) {
-    const active = sortKey === k;
-    return (
-      <th className={`px-3 py-3 text-right font-semibold cursor-pointer select-none hover:text-blue-300 transition-colors ${active ? "text-yellow-300" : ""}`}
-        onClick={() => toggleSort(k)}>
-        {label} {active ? (sortAsc ? "↑" : "↓") : ""}
-      </th>
-    );
-  }
+  const sort: PeerSortState = { key: sortKey, asc: sortAsc, onSort: toggleSort };
 
   // Peer medians
   const medEvRev = peerMedian(peers, "evToRevenueTTM");
@@ -402,11 +400,11 @@ export function ValuationComps({ model }: { model: DCFModel }) {
                 <tr className="bg-gray-900 text-white text-xs">
                   <th className="text-left px-3 py-3 font-semibold">Company</th>
                   <th className="px-3 py-3 text-right font-semibold"><FinancialTerm term="Mkt Cap" className="text-white">Mkt Cap ($B)</FinancialTerm></th>
-                  <SortTh label="EV/Rev" k="evToRevenueTTM" />
-                  <SortTh label="EV/EBITDA" k="evToEbitdaTTM" />
-                  <SortTh label="P/E" k="peRatioTTM" />
-                  <SortTh label="P/FCF" k="pfcfRatioTTM" />
-                  <SortTh label="P/B" k="priceToBookRatioTTM" />
+                  <SortTh label="EV/Rev" k="evToRevenueTTM" sort={sort} />
+                  <SortTh label="EV/EBITDA" k="evToEbitdaTTM" sort={sort} />
+                  <SortTh label="P/E" k="peRatioTTM" sort={sort} />
+                  <SortTh label="P/FCF" k="pfcfRatioTTM" sort={sort} />
+                  <SortTh label="P/B" k="priceToBookRatioTTM" sort={sort} />
                   <th className="px-3 py-3 text-center font-semibold"><FinancialTerm term="EV/EBITDA" className="text-white">Rank (EV/EBITDA)</FinancialTerm></th>
                 </tr>
               </thead>

@@ -14,7 +14,6 @@ export function AskCell({ ticker, companyName, cellLabel, cellValue, modelContex
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
-  const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
   const [history, setHistory] = useState<Array<{ q: string; a: string }>>([]);
 
@@ -32,7 +31,6 @@ export function AskCell({ ticker, companyName, cellLabel, cellValue, modelContex
       if (data.error) { setError(data.error); return; }
       const a = data.result ?? "";
       setHistory((h) => [...h, { q, a }]);
-      setAnswer(a);
       setQuestion("");
     } catch { setError("AI request failed"); }
     finally { setLoading(false); }

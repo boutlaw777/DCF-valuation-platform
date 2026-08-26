@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { DCFModel } from "@/types/model";
 import { FinancialTerm } from "@/components/ui/FinancialTerm";
+import { modelValuation } from "@/lib/valuation";
 
 interface TraceNode {
   label: string;
@@ -13,31 +14,22 @@ interface TraceNode {
   children?: TraceNode[];
 }
 
+/**
+ * The DCF behind the trace, from lib/valuation — the same numbers the header, the
+ * rating and the Excel export use. Previously a local copy that dropped the
+ * working-capital change and had no guard for WACC <= terminal growth.
+ */
 function calcIVPS(model: DCFModel, scenario: "bear" | "base" | "bull") {
-  const a = model.assumptions;
-  const hist = model.historicalPeriods;
-  const growthKey = `revenueGrowth${scenario.charAt(0).toUpperCase() + scenario.slice(1)}` as keyof typeof a;
-  const ebitMargin = scenario === "bear" ? a.ebitMarginBear : scenario === "bull" ? a.ebitMarginBull : a.ebitMarginBase;
-  const wacc = scenario === "bear" ? a.waccBear : scenario === "bull" ? a.waccBull : a.waccBase;
-  const growthRates = a[growthKey] as number[];
-  let rev = hist[0].revenue / 1e6;
-  const fcfs: number[] = [];
-  const pvFcfs: number[] = [];
-  const revs: number[] = [];
-  for (let yr = 1; yr <= a.projectionYears; yr++) {
-    rev *= (1 + growthRates[yr - 1]);
-    revs.push(rev);
-    const ebit = rev * ebitMargin;
-    const nopat = ebit * (1 - a.taxRate);
-    const fcf = nopat + rev * a.depreciationPct - rev * a.capexPct;
-    fcfs.push(fcf);
-    pvFcfs.push(fcf / Math.pow(1 + wacc, yr - 0.5));
-  }
-  const tv = (fcfs[a.projectionYears - 1] * (1 + a.terminalGrowthRate)) / (wacc - a.terminalGrowthRate);
-  const pvTV = tv / Math.pow(1 + wacc, a.projectionYears);
-  const ev = pvFcfs.reduce((s, v) => s + v, 0) + pvTV;
-  const ivps = (ev - a.netDebt - a.minorityInterest) / a.sharesOutstanding;
-  return { ivps, ev, pvFcfs, pvTV, fcfs, revs };
+  const out = modelValuation(model, scenario);
+  if (!out) return { ivps: 0, ev: 0, pvFcfs: [] as number[], pvTV: 0, fcfs: [] as number[], revs: [] as number[] };
+  return {
+    ivps: out.ivps,
+    ev: out.enterpriseValue,
+    pvFcfs: out.pvFcfs,
+    pvTV: out.pvTerminalValue,
+    fcfs: out.projectedYears.map((y) => y.fcf),
+    revs: out.projectedYears.map((y) => y.revenue),
+  };
 }
 
 const fmt = (v: number, d = 2) => `$${v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d })}`;
@@ -143,7 +135,7 @@ export function FormulaTrace({ model }: { model: DCFModel }) {
   const ebitMargin = scenario === "bear" ? a.ebitMarginBear : scenario === "bull" ? a.ebitMarginBull : a.ebitMarginBase;
   const growthRates = (a[`revenueGrowth${scenario.charAt(0).toUpperCase() + scenario.slice(1)}` as keyof typeof a] as number[]);
 
-  const { ivps, ev, pvFcfs, pvTV, fcfs, revs } = calcIVPS(model, scenario);
+  const { ivps, ev, pvFcfs, pvTV, fcfs } = calcIVPS(model, scenario);
   const totalPvFcf = pvFcfs.reduce((s, v) => s + v, 0);
   const histCagr = histCAGR(model);
   const histEBIT = latest ? fmtPct(latest.ebit / latest.revenue) : "N/A";
@@ -153,7 +145,6 @@ export function FormulaTrace({ model }: { model: DCFModel }) {
   const erp = 0.055;
   const impliedBeta = ((wacc - rfRate) / erp).toFixed(2);
   const costOfDebt = 0.05; // estimate
-  const debtWeight = 0.25; // estimate
 
   // Year-by-year FCF nodes
   let rev0 = latest.revenue / 1e6;

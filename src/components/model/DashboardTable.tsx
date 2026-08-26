@@ -42,6 +42,41 @@ const SCENARIO_COLORS: Record<string, string> = {
   bull: "text-green-700 bg-green-50 border-green-200",
 };
 
+/**
+ * Sortable header cell.
+ *
+ * Defined at module scope, not inside the component. A component created during
+ * render gets a fresh identity every pass, so React unmounts and remounts the entire
+ * subtree on each keystroke in the search box — losing DOM state and defeating
+ * reconciliation. The sort state is threaded through as one prop instead.
+ */
+interface SortState {
+  key: SortKey;
+  dir: SortDir;
+  onSort: (k: SortKey) => void;
+}
+
+function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
+  if (!active) return <span className="text-gray-300 ml-1">↕</span>;
+  return <span className="text-blue-400 ml-1">{dir === "asc" ? "↑" : "↓"}</span>;
+}
+
+function Th({ label, k, className = "", sort }: {
+  label: ReactNode;
+  k: SortKey;
+  className?: string;
+  sort: SortState;
+}) {
+  return (
+    <th
+      className={`px-4 py-3 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wider cursor-pointer select-none whitespace-nowrap hover:text-gray-700 transition-colors ${className}`}
+      onClick={() => sort.onSort(k)}
+    >
+      {label}<SortIcon active={sort.key === k} dir={sort.dir} />
+    </th>
+  );
+}
+
 export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
   const [search, setSearch] = useState("");
   const [sector, setSector] = useState("All");
@@ -96,19 +131,7 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
     setConfirmId(null);
   }
 
-  function SortIcon({ k }: { k: SortKey }) {
-    if (sortKey !== k) return <span className="text-gray-300 ml-1">↕</span>;
-    return <span className="text-blue-400 ml-1">{sortDir === "asc" ? "↑" : "↓"}</span>;
-  }
-
-  const Th = ({ label, k, className = "" }: { label: ReactNode; k: SortKey; className?: string }) => (
-    <th
-      className={`px-4 py-3 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wider cursor-pointer select-none whitespace-nowrap hover:text-gray-700 transition-colors ${className}`}
-      onClick={() => toggleSort(k)}
-    >
-      {label}<SortIcon k={k} />
-    </th>
-  );
+  const sort: SortState = { key: sortKey, dir: sortDir, onSort: toggleSort };
 
   return (
     <div className="space-y-4">
@@ -174,15 +197,15 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
             <table className="w-full text-sm border-collapse">
               <thead>
                 <tr className="bg-gray-50 border-b border-gray-200">
-                  <Th label="Ticker" k="ticker" className="w-24" />
-                  <Th label="Company" k="ticker" className="min-w-48" />
-                  <Th label="Rating" k="rec" className="w-24" />
-                  <Th label="Target (Base)" k="baseIVPS" className="w-32" />
-                  <Th label="Current Price" k="currentPrice" className="w-32" />
-                  <Th label="Upside" k="upside" className="w-28" />
-                  <Th label="Sector" k="sector" className="w-36" />
-                  <Th label="Scenario" k="rec" className="w-24" />
-                  <Th label="Last Updated" k="updatedAt" className="w-32" />
+                  <Th label="Ticker" k="ticker" className="w-24" sort={sort} />
+                  <Th label="Company" k="ticker" className="min-w-48" sort={sort} />
+                  <Th label="Rating" k="rec" className="w-24" sort={sort} />
+                  <Th label="Target (Base)" k="baseIVPS" className="w-32" sort={sort} />
+                  <Th label="Current Price" k="currentPrice" className="w-32" sort={sort} />
+                  <Th label="Upside" k="upside" className="w-28" sort={sort} />
+                  <Th label="Sector" k="sector" className="w-36" sort={sort} />
+                  <Th label="Scenario" k="rec" className="w-24" sort={sort} />
+                  <Th label="Last Updated" k="updatedAt" className="w-32" sort={sort} />
                   <th className="px-4 py-3 w-16"></th>
                 </tr>
               </thead>

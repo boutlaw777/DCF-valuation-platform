@@ -4,7 +4,6 @@ import {
   subheaderStyle,
   labelStyle,
   formulaStyle,
-  inputStyle,
   currencyFmt,
   pctFmt,
   SENSITIVITY_CENTER,

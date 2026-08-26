@@ -1,7 +1,8 @@
 "use client";
 import { useMemo } from "react";
 import { fmt } from "@/lib/utils";
-import type { DCFModel, Scenario } from "@/types/model";
+import type { DCFAssumptions, DCFModel, Scenario } from "@/types/model";
+import { ebitMarginFor, modelValuation, valuationWith, waccFor } from "@/lib/valuation";
 import { ExplainButton } from "./ExplainButton";
 import { AskCell } from "./AskCellModal";
 import { FinancialTerm } from "@/components/ui/FinancialTerm";
@@ -11,108 +12,76 @@ interface Props {
   scenario: Scenario;
 }
 
+/**
+ * The DCF behind this tab, from lib/valuation — one engine for the whole app.
+ *
+ * This file previously carried three separate hand-rolled copies of the model (a
+ * full one and two for the sensitivity grids), none of which subtracted the
+ * working-capital change from unlevered FCF. They are now three thin projections of
+ * the same `calcDCF` output, so the grids and the headline number cannot drift apart.
+ */
 function computeDCF(model: DCFModel, scenario: Scenario) {
+  const out = modelValuation(model, scenario);
+  if (!out) return null;
+
   const a = model.assumptions;
-  const hist = model.historicalPeriods;
-  if (!hist.length) return null;
+  const proj = out.projectedYears;
+  const years = proj.length;
+  const revenues = proj.map((y) => y.revenue);
+  const ebits = proj.map((y) => y.ebit);
+  const fcfs = proj.map((y) => y.fcf);
 
-  const growthKey = `revenueGrowth${scenario.charAt(0).toUpperCase() + scenario.slice(1)}` as
-    | "revenueGrowthBear" | "revenueGrowthBase" | "revenueGrowthBull";
-  const ebitMargin = scenario === "bear" ? a.ebitMarginBear : scenario === "bull" ? a.ebitMarginBull : a.ebitMarginBase;
-  const wacc = scenario === "bear" ? a.waccBear : scenario === "bull" ? a.waccBull : a.waccBase;
-  const growthRates = a[growthKey];
+  const baseRev = model.historicalPeriods[0].revenue / 1e6;
+  const revenueCagr = Math.pow(revenues[years - 1] / baseRev, 1 / years) - 1;
+  const fcfCagr = fcfs[0] > 0 ? Math.pow(fcfs[years - 1] / fcfs[0], 1 / (years - 1)) - 1 : 0;
 
-  let rev = hist[0].revenue / 1e6;
-  const revenues: number[] = [];
-  const ebits: number[] = [];
-  const fcfs: number[] = [];
-  const pvFcfs: number[] = [];
-  const years = a.projectionYears;
-
-  for (let yr = 1; yr <= years; yr++) {
-    rev = rev * (1 + growthRates[yr - 1]);
-    const ebit = rev * ebitMargin;
-    const nopat = ebit * (1 - a.taxRate);
-    const da = rev * a.depreciationPct;
-    const capex = rev * a.capexPct;
-    const fcf = nopat + da - capex;
-    revenues.push(rev);
-    ebits.push(ebit);
-    fcfs.push(fcf);
-    pvFcfs.push(fcf / Math.pow(1 + wacc, yr - 0.5));
-  }
-
-  const terminalFCF = fcfs[years - 1];
-  const tv = (terminalFCF * (1 + a.terminalGrowthRate)) / (wacc - a.terminalGrowthRate);
-  const pvTV = tv / Math.pow(1 + wacc, years);
-  const sumPVFcf = pvFcfs.reduce((a, b) => a + b, 0);
-  const ev = sumPVFcf + pvTV;
-  const equity = ev - a.netDebt - a.minorityInterest;
-  const ivps = equity / a.sharesOutstanding;
-
-  const baseRev = hist[0].revenue / 1e6;
-  const revenueCagr = Math.pow(revenues[revenues.length - 1] / baseRev, 1 / years) - 1;
-  const fcfCagr = fcfs[0] > 0 ? Math.pow(fcfs[fcfs.length - 1] / fcfs[0], 1 / (years - 1)) - 1 : 0;
-  const ebitdaMargin = ebitMargin + (a.depreciationPct ?? 0);
-  const fcfMargin = fcfs[fcfs.length - 1] / revenues[revenues.length - 1];
-
-  return { revenues, ebits, fcfs, pvFcfs, sumPVFcf, tv, pvTV, ev, equity, ivps, tvPct: (pvTV / ev) * 100, wacc, growthRates, ebitMargin, revenueCagr, fcfCagr, ebitdaMargin, fcfMargin };
+  return {
+    revenues,
+    ebits,
+    fcfs,
+    pvFcfs: out.pvFcfs,
+    sumPVFcf: out.sumPvFcf,
+    tv: out.terminalValue,
+    pvTV: out.pvTerminalValue,
+    ev: out.enterpriseValue,
+    equity: out.equityValue,
+    ivps: out.ivps,
+    tvPct: out.tvPctOfEV * 100,
+    wacc: waccFor(a, scenario),
+    // From the projection rather than the raw assumption array: the engine pads a
+    // short growth path, so this cannot read past the end and yield NaN.
+    growthRates: proj.map((y) => y.revenueGrowth),
+    ebitMargin: ebitMarginFor(a, scenario),
+    revenueCagr,
+    fcfCagr,
+    ebitdaMargin: proj[years - 1].ebitdaMargin,
+    fcfMargin: fcfs[years - 1] / revenues[years - 1],
+  };
 }
 
+/** WACC / terminal-growth sensitivity grid. */
 function computeIVPS_WACC_TGR(model: DCFModel, scenario: Scenario, waccOverride: number, tgrOverride: number) {
-  const a = model.assumptions;
-  const hist = model.historicalPeriods;
-  if (!hist.length) return 0;
-  const growthKey = `revenueGrowth${scenario.charAt(0).toUpperCase() + scenario.slice(1)}` as
-    | "revenueGrowthBear" | "revenueGrowthBase" | "revenueGrowthBull";
-  const ebitMargin = scenario === "bear" ? a.ebitMarginBear : scenario === "bull" ? a.ebitMarginBull : a.ebitMarginBase;
-  const growthRates = a[growthKey];
-
-  let rev = hist[0].revenue / 1e6;
-  const fcfs: number[] = [];
-  const pvFcfs: number[] = [];
-
-  for (let yr = 1; yr <= a.projectionYears; yr++) {
-    rev = rev * (1 + growthRates[yr - 1]);
-    const ebit = rev * ebitMargin;
-    const nopat = ebit * (1 - a.taxRate);
-    const fcf = nopat + rev * a.depreciationPct - rev * a.capexPct;
-    fcfs.push(fcf);
-    pvFcfs.push(fcf / Math.pow(1 + waccOverride, yr - 0.5));
-  }
-
-  const tv = (fcfs[a.projectionYears - 1] * (1 + tgrOverride)) / (waccOverride - tgrOverride);
-  if (waccOverride <= tgrOverride) return 0;
-  const pvTV = tv / Math.pow(1 + waccOverride, a.projectionYears);
-  const ev = pvFcfs.reduce((a, b) => a + b, 0) + pvTV;
-  return (ev - a.netDebt - a.minorityInterest) / a.sharesOutstanding;
+  const overrides: Partial<DCFAssumptions> = { terminalGrowthRate: tgrOverride };
+  if (scenario === "bear") overrides.waccBear = waccOverride;
+  else if (scenario === "bull") overrides.waccBull = waccOverride;
+  else overrides.waccBase = waccOverride;
+  return valuationWith(model, overrides, scenario)?.ivps ?? 0;
 }
 
+/** Revenue-growth / EBIT-margin sensitivity grid, always run off the base case. */
 function computeIVPS_Growth_Margin(model: DCFModel, avgGrowthOverride: number, ebitMarginOverride: number) {
-  const a = model.assumptions;
-  const hist = model.historicalPeriods;
-  if (!hist.length) return 0;
-  const wacc = a.waccBase;
-
-  let rev = hist[0].revenue / 1e6;
-  const fcfs: number[] = [];
-  const pvFcfs: number[] = [];
-
-  for (let yr = 1; yr <= a.projectionYears; yr++) {
-    rev = rev * (1 + avgGrowthOverride);
-    const ebit = rev * ebitMarginOverride;
-    const nopat = ebit * (1 - a.taxRate);
-    const fcf = nopat + rev * a.depreciationPct - rev * a.capexPct;
-    fcfs.push(fcf);
-    pvFcfs.push(fcf / Math.pow(1 + wacc, yr - 0.5));
-  }
-
-  const tv = (fcfs[a.projectionYears - 1] * (1 + a.terminalGrowthRate)) / (wacc - a.terminalGrowthRate);
-  if (wacc <= a.terminalGrowthRate) return 0;
-  const pvTV = tv / Math.pow(1 + wacc, a.projectionYears);
-  const ev = pvFcfs.reduce((a, b) => a + b, 0) + pvTV;
-  return (ev - a.netDebt - a.minorityInterest) / a.sharesOutstanding;
+  const years = model.assumptions.projectionYears;
+  return valuationWith(model, {
+    revenueGrowthBase: new Array(years).fill(avgGrowthOverride) as number[],
+    ebitMarginBase: ebitMarginOverride,
+  }, "base")?.ivps ?? 0;
 }
+
+/** Sensitivity grid offsets, centred on the model's own base assumptions. */
+const WACC_STEPS = [-0.02, -0.01, 0, 0.01, 0.02];
+const TGR_STEPS = [-0.02, -0.01, 0, 0.01, 0.02];
+const GROWTH_STEPS = [-0.02, -0.01, 0, 0.01, 0.02];
+const MARGIN_STEPS = [-0.03, -0.015, 0, 0.015, 0.03];
 
 function parseNarrativeSection(narrative: string, header: string): string[] {
   const re = new RegExp(`\\*\\*${header}\\*\\*[:\\s]*([\\s\\S]*?)(?=\\*\\*[A-Z]|$)`, "i");
@@ -134,23 +103,24 @@ export function DCFOutput({ model, scenario }: Props) {
   const baseRevGrowth = a.revenueGrowthBase.reduce((s, v) => s + v, 0) / a.revenueGrowthBase.length;
 
   // Sensitivity 1: WACC × Terminal Growth Rate
-  const waccSteps = [-0.02, -0.01, 0, 0.01, 0.02];
-  const tgrSteps = [-0.02, -0.01, 0, 0.01, 0.02].map(d => baseTgr + d);
-  const sensitivityWacc = useMemo(() =>
-    tgrSteps.map(tgr =>
-      waccSteps.map(waccD => computeIVPS_WACC_TGR(model, "base", baseWacc + waccD, tgr))
+  // The step offsets are module constants, so the grids depend only on the model and
+  // the base values they are centred on. Deriving the step arrays inside the memo
+  // keeps them out of the dependency list — as freshly built arrays they would have
+  // a new identity every render and defeat the memo entirely.
+  const tgrSteps = useMemo(() => TGR_STEPS.map((d) => baseTgr + d), [baseTgr]);
+  const sensitivityWacc = useMemo(
+    () => tgrSteps.map((tgr) =>
+      WACC_STEPS.map((waccD) => computeIVPS_WACC_TGR(model, "base", baseWacc + waccD, tgr))
     ),
-    [model]
+    [model, baseWacc, tgrSteps],
   );
 
   // Sensitivity 2: Revenue Growth CAGR × EBIT Margin
-  const growthSteps = [-0.02, -0.01, 0, 0.01, 0.02].map(d => baseRevGrowth + d);
-  const marginSteps = [-0.03, -0.015, 0, 0.015, 0.03].map(d => baseEbitMargin + d);
-  const sensitivityGrowthMargin = useMemo(() =>
-    growthSteps.map(g =>
-      marginSteps.map(m => computeIVPS_Growth_Margin(model, g, m))
-    ),
-    [model]
+  const growthSteps = useMemo(() => GROWTH_STEPS.map((d) => baseRevGrowth + d), [baseRevGrowth]);
+  const marginSteps = useMemo(() => MARGIN_STEPS.map((d) => baseEbitMargin + d), [baseEbitMargin]);
+  const sensitivityGrowthMargin = useMemo(
+    () => growthSteps.map((g) => marginSteps.map((m) => computeIVPS_Growth_Margin(model, g, m))),
+    [model, growthSteps, marginSteps],
   );
 
   if (!result || !bearResult || !baseResult || !bullResult) {
@@ -512,13 +482,13 @@ export function DCFOutput({ model, scenario }: Props) {
               <thead>
                 <tr className="bg-gray-100">
                   <td colSpan={1} className="px-4 py-2 text-xs text-gray-500 border-b border-gray-300"></td>
-                  <td colSpan={waccSteps.length} className="px-4 py-2 text-center text-xs font-bold text-[#1a3a5c] uppercase tracking-wide border-b border-gray-300 bg-blue-50">
+                  <td colSpan={WACC_STEPS.length} className="px-4 py-2 text-center text-xs font-bold text-[#1a3a5c] uppercase tracking-wide border-b border-gray-300 bg-blue-50">
                     WACC
                   </td>
                 </tr>
                 <tr className="bg-gray-100 border-b border-gray-300">
                   <th className="px-4 py-2 text-left text-xs font-bold text-gray-600 w-24">TGR \ WACC</th>
-                  {waccSteps.map((d) => (
+                  {WACC_STEPS.map((d) => (
                     <th key={d} className={`px-4 py-2 text-right font-mono font-semibold text-xs border-l border-gray-200 ${d === 0 ? "bg-blue-100 text-[#1a3a5c]" : "text-gray-700"}`}>
                       {fmt((baseWacc + d) * 100, 1)}%
                     </th>
@@ -531,7 +501,7 @@ export function DCFOutput({ model, scenario }: Props) {
                     <td className="px-4 py-2.5 bg-[#1a3a5c] text-white font-mono font-bold text-xs text-right border-b border-[#2a4a6c]">
                       {fmt(tgr * 100, 1)}%
                     </td>
-                    {waccSteps.map((waccD, ci) => {
+                    {WACC_STEPS.map((waccD, ci) => {
                       const isCenter = ri === 2 && ci === 2;
                       const val = sensitivityWacc[ri][ci];
                       const isAbove = currentPrice > 0 && val >= currentPrice;
