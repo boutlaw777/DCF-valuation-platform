@@ -38,8 +38,7 @@ one is silent:
 
 ```bash
 pm2 env 0 | grep -i PWD          # the running app's working directory
-find /root /opt /srv /var/www -name "*.db" -newermt "-30 days"      -printf "%p  %s bytes  %TY-%Tm-%Td %TH:%TM
-" 2>/dev/null
+find /root /opt /srv /var/www -name "*.db" -newermt "-30 days" -printf "%p  %s bytes  %TY-%Tm-%Td %TH:%TM\n" 2>/dev/null
 ```
 
 Take the one under the cwd `pm2 env` reports, with a recent mtime.
@@ -58,7 +57,7 @@ chown -R 1000:1000 /opt/boe-dcf/data          # uid 1000 = `node` inside the ima
 Verify it is the database you meant to take before going any further:
 
 ```bash
-sqlite3 /opt/boe-dcf/data/app.db   "SELECT (SELECT COUNT(*) FROM User) users, (SELECT COUNT(*) FROM DCFModel) models;"
+sqlite3 /opt/boe-dcf/data/app.db "SELECT (SELECT COUNT(*) FROM User) users, (SELECT COUNT(*) FROM DCFModel) models;"
 ```
 
 Then retire the process:
