@@ -1,0 +1,12 @@
+# Normalise line endings in the repository, and let Git decide the working copy.
+* text=auto
+
+# These are executed on Linux — inside the image and on the VPS. A CRLF checkout
+# (the default on Windows) makes bash fail with "\r: command not found", so they
+# are pinned to LF regardless of platform or core.autocrlf.
+*.sh text eol=lf
+Dockerfile text eol=lf
+docker-entrypoint.sh text eol=lf
+
+# Generated; keep it out of diffs and merge conflicts.
+package-lock.json -diff linguist-generated
