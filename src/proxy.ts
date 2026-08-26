@@ -17,5 +17,7 @@ export const proxy = auth((req) => {
 });
 
 export const config = {
-  matcher: ["/((?!api/auth|_next/static|_next/image|favicon.ico).*)"],
+  // api/health is excluded: a probe that receives a 307 to /login reads as a
+  // failed deploy to every health checker and load balancer.
+  matcher: ["/((?!api/auth|api/health|_next/static|_next/image|favicon.ico).*)"],
 };

@@ -1,0 +1,28 @@
+# Everything the build does not need. Keeping the context small is not just speed:
+# .env and prisma/dev.db must never reach a layer that gets pushed to a registry.
+.git
+.github
+node_modules
+.next
+out
+build
+coverage
+deploy
+docs
+scripts
+
+# Secrets and local data — never in an image.
+.env
+.env.*
+!.env.example
+prisma/*.db
+prisma/*.db-journal
+
+# Local noise
+*.log
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts
+README.md
+AGENTS.md
+CLAUDE.md
