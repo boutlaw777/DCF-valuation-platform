@@ -28,29 +28,51 @@ deploy while a non-container process holds 3000 rather than fighting for it: a
 deploy that wins a port race takes a working site off the air, and the rollback
 would not put it back.
 
-Move the database across **first** — the container starts on an empty one
-otherwise, and an empty SQLite file looks exactly like a working install with no
-coverage in it:
+The database has to come across, or the container starts on an empty one — and
+an empty SQLite file looks exactly like a working install with no coverage in it.
+
+**Find the live database rather than assuming its path.** As of Aug 2026 the pm2
+process (`dcf`, id 0) runs from `/var/www/dcf`, and there is a stale six-week-old
+checkout at `/root/dcf-valuation` holding a different `dev.db`. Copying the wrong
+one is silent:
 
 ```bash
-sudo mkdir -p /opt/boe-dcf/data
-# wherever the pm2 app's checkout lives:
-sudo cp /path/to/dcf-app/prisma/dev.db /opt/boe-dcf/data/app.db
-sudo chown -R 1000:1000 /opt/boe-dcf/data   # uid 1000 = `node` inside the image
+pm2 env 0 | grep -i PWD          # the running app's working directory
+find /root /opt /srv /var/www -name "*.db" -newermt "-30 days"      -printf "%p  %s bytes  %TY-%Tm-%Td %TH:%TM
+" 2>/dev/null
 ```
 
-Then stop pm2:
+Take the one under the cwd `pm2 env` reports, with a recent mtime.
+
+**Stop the app before copying.** If SQLite is in WAL mode (`dev.db-wal` sitting
+next to the database), a copy taken while the app is running silently drops
+whatever is still in the write-ahead log. A clean pm2 shutdown checkpoints it:
 
 ```bash
-pm2 list                                     # find the app's name
-pm2 stop <name> && pm2 delete <name> && pm2 save
+pm2 stop dcf                                  # downtime starts here
+mkdir -p /opt/boe-dcf/data
+cp /var/www/dcf/prisma/dev.db /opt/boe-dcf/data/app.db
+chown -R 1000:1000 /opt/boe-dcf/data          # uid 1000 = `node` inside the image
+```
+
+Verify it is the database you meant to take before going any further:
+
+```bash
+sqlite3 /opt/boe-dcf/data/app.db   "SELECT (SELECT COUNT(*) FROM User) users, (SELECT COUNT(*) FROM DCFModel) models;"
+```
+
+Then retire the process:
+
+```bash
+pm2 delete dcf && pm2 save
 ```
 
 `pm2 save` matters — without it the process comes back on the next reboot and
 takes the port from the container.
 
-The site is down between this step and the first successful deploy. Re-run the
-workflow from **Actions → Deploy → Run workflow** as soon as pm2 is stopped.
+The site is down from `pm2 stop` until the first successful deploy, so do
+everything else in this document first. Merge, or re-run **Actions → Deploy →
+Run workflow**, as soon as pm2 is stopped.
 
 ### 2. Secrets on the VPS
 
